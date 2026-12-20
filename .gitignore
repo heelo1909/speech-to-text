@@ -1,0 +1,13 @@
+# Built locally by setup.bat
+.venv/
+.python/
+
+# Whisper model, downloaded on first run (~1.6 GB)
+models/
+
+# Runtime files
+dictate.log
+dictate.log.*
+config.tmp
+__pycache__/
+*.pyc

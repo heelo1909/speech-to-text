@@ -1,0 +1,143 @@
+"""Settings in config.toml, plus the start-with-Windows switch."""
+
+import json
+import sys
+import tomllib
+import winreg
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+CONFIG_PATH = ROOT / "config.toml"
+APP_NAME = "LocalDictation"
+RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
+
+DEFAULTS = {
+    "hotkey": "right ctrl",
+    "microphone": "",
+    "device": "auto",
+    "gpu_model": "large-v3-turbo",
+    "cpu_model": "small.en",
+    "language": "en",
+    "show_talk_box": True,
+    "live_preview": True,
+    "beeps": True,
+    "min_seconds": 0.3,
+    "trailing_space": True,
+    "words": [],
+    "replacements": {},
+}
+
+KEY_NAMES = {
+    "right ctrl": "Right Ctrl", "left ctrl": "Left Ctrl", "ctrl": "Ctrl",
+    "right alt": "Right Alt", "right shift": "Right Shift", "caps lock": "Caps Lock",
+    "scroll lock": "Scroll Lock", "pause": "Pause", "insert": "Insert",
+}
+
+
+def pretty_key(name):
+    """'right ctrl' -> 'Right Ctrl', 'f8' -> 'F8'."""
+    return KEY_NAMES.get(name, name.upper() if len(name) <= 3 else name.title())
+
+
+def load():
+    cfg = dict(DEFAULTS)
+    if CONFIG_PATH.exists():
+        with open(CONFIG_PATH, "rb") as f:
+            cfg.update(tomllib.load(f))
+    return cfg
+
+
+_TEMPLATE = """# Local Dictation settings. Most of these can be changed in the app's Settings tab.
+
+# Key to hold while talking. Examples: "right ctrl", "right alt", "f8", "caps lock".
+hotkey = {hotkey}
+
+# Microphone name as Windows shows it. Leave empty to use the Windows default.
+microphone = {microphone}
+
+# "auto" = GPU if it works, otherwise CPU.  "cuda" = GPU only.  "cpu" = CPU only.
+device = {device}
+gpu_model = {gpu_model}
+cpu_model = {cpu_model}
+
+# "en" for English, or "auto" to detect the language each time.
+language = {language}
+
+# Show the floating talk box while you hold the key, and your words in it as you speak.
+show_talk_box = {show_talk_box}
+live_preview = {live_preview}
+
+# Start/stop beeps.
+beeps = {beeps}
+
+# Ignore key taps shorter than this many seconds.
+min_seconds = {min_seconds}
+
+# Add a space after each dictation so back-to-back dictations don't run together.
+trailing_space = {trailing_space}
+
+# Names and jargon Whisper should listen for, which helps it spell them right.
+words = {words}
+
+# Fix words Whisper keeps getting wrong:  "what it hears" = "what to type"
+# Matching ignores case and only replaces whole words. Example:
+# "chat gpt" = "ChatGPT"
+[replacements]
+{replacements}"""
+
+
+def _str(v):
+    return json.dumps(str(v), ensure_ascii=False)   # JSON strings are valid TOML strings
+
+
+def _bool(v):
+    return "true" if v else "false"
+
+
+def save(cfg):
+    text = _TEMPLATE.format(
+        hotkey=_str(cfg["hotkey"]),
+        microphone=_str(cfg["microphone"]),
+        device=_str(cfg["device"]),
+        gpu_model=_str(cfg["gpu_model"]),
+        cpu_model=_str(cfg["cpu_model"]),
+        language=_str(cfg["language"]),
+        show_talk_box=_bool(cfg["show_talk_box"]),
+        live_preview=_bool(cfg["live_preview"]),
+        beeps=_bool(cfg["beeps"]),
+        min_seconds=repr(float(cfg["min_seconds"])),
+        trailing_space=_bool(cfg["trailing_space"]),
+        words="[" + ", ".join(_str(w) for w in cfg["words"]) + "]",
+        replacements="".join(f"{_str(k)} = {_str(v)}\n" for k, v in cfg["replacements"].items()),
+    )
+    tomllib.loads(text)                               # never write a file we can't read back
+    tmp = CONFIG_PATH.with_suffix(".tmp")
+    tmp.write_text(text, encoding="utf-8")
+    tmp.replace(CONFIG_PATH)
+
+
+# ------------------------------------------------------- start with Windows
+
+def startup_command():
+    pythonw = Path(sys.executable).with_name("pythonw.exe")
+    return f'"{pythonw}" "{ROOT / "dictate.py"}" --tray'
+
+
+def startup_enabled():
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as k:
+            winreg.QueryValueEx(k, APP_NAME)
+        return True
+    except FileNotFoundError:
+        return False
+
+
+def set_startup(on):
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as k:
+        if on:
+            winreg.SetValueEx(k, APP_NAME, 0, winreg.REG_SZ, startup_command())
+        else:
+            try:
+                winreg.DeleteValue(k, APP_NAME)
+            except FileNotFoundError:
+                pass

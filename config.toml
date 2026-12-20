@@ -1,0 +1,30 @@
+# Local Dictation settings.
+# After editing, right-click the tray icon and choose "Restart (apply settings)".
+
+# Key to hold while talking. Examples: "right ctrl", "right alt", "f8", "caps lock".
+hotkey = "right ctrl"
+
+# "auto" = GPU if it works, otherwise CPU.  "cuda" = GPU only.  "cpu" = CPU only.
+device = "auto"
+gpu_model = "large-v3-turbo"
+cpu_model = "small.en"
+
+# "en" for English, or "auto" to detect the language each time.
+language = "en"
+
+# Start/stop beeps.
+beeps = true
+
+# Ignore key taps shorter than this many seconds.
+min_seconds = 0.3
+
+# Add a space after each dictation so back-to-back dictations don't run together.
+trailing_space = true
+
+# Names and jargon Whisper should listen for, which helps it spell them right.
+words = ["Valorant", "Roblox", "Minecraft"]
+
+# Fix words Whisper keeps getting wrong:  "what it hears" = "what to type"
+# Matching ignores case and only replaces whole words.
+[replacements]
+# "chat gpt" = "ChatGPT"
