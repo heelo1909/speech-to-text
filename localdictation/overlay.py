@@ -10,7 +10,8 @@ from ctypes import wintypes
 
 from PySide6.QtCore import (QEasingCurve, QParallelAnimationGroup, QPoint, QPointF,
                             QPropertyAnimation, QRectF, Qt, QTimer, QVariantAnimation)
-from PySide6.QtGui import QColor, QCursor, QFont, QFontMetrics, QGuiApplication, QPainter, QPen
+from PySide6.QtGui import (QBrush, QColor, QCursor, QFont, QFontMetrics, QGuiApplication,
+                           QLinearGradient, QPainter, QPen)
 from PySide6.QtWidgets import QWidget
 
 from . import theme as T
@@ -24,13 +25,47 @@ _user32.SetWindowLongPtrW.argtypes = [wintypes.HWND, ctypes.c_int, ctypes.c_ssiz
 GWL_EXSTYLE = -20
 WS_EX_TRANSPARENT, WS_EX_TOOLWINDOW, WS_EX_NOACTIVATE = 0x20, 0x80, 0x08000000
 
+
+class _AccentPolicy(ctypes.Structure):
+    _fields_ = [("AccentState", ctypes.c_int), ("AccentFlags", ctypes.c_int),
+                ("GradientColor", ctypes.c_uint), ("AnimationId", ctypes.c_int)]
+
+
+class _CompositionData(ctypes.Structure):
+    _fields_ = [("Attribute", ctypes.c_int), ("Data", ctypes.c_void_p),
+                ("SizeOfData", ctypes.c_size_t)]
+
+
+def enable_frosted_glass(hwnd):
+    """Ask Windows to blur whatever is behind the window (acrylic). Returns success."""
+    try:
+        fn = _user32.SetWindowCompositionAttribute
+    except AttributeError:
+        return False
+    fn.argtypes = [wintypes.HWND, ctypes.POINTER(_CompositionData)]
+    fn.restype = wintypes.BOOL
+    # ACCENT_ENABLE_ACRYLICBLURBEHIND with a near-clear tint; our own tint is painted on top.
+    accent = _AccentPolicy(4, 0, 0x01302520, 0)          # AABBGGRR
+    data = _CompositionData(19, ctypes.cast(ctypes.pointer(accent), ctypes.c_void_p),
+                            ctypes.sizeof(accent))         # WCA_ACCENT_POLICY
+    ok = bool(fn(hwnd, ctypes.byref(data)))
+    if ok:
+        try:   # Windows 11: round the blurred area's corners to match the painted shape
+            pref = ctypes.c_int(2)                          # DWMWCP_ROUND
+            ctypes.WinDLL("dwmapi").DwmSetWindowAttribute(hwnd, 33, ctypes.byref(pref),
+                                                          ctypes.sizeof(pref))
+        except OSError:
+            pass
+    return ok
+
 LAMP_COLOURS = {"listening": T.TALLY, "transcribing": T.LAMP, "done": T.SAGE,
                 "empty": T.FADER, "error": T.TALLY}
 
 
 class TalkBox(QWidget):
-    W, H = 440, 56
-    MARGIN_BOTTOM = 24          # gap above the taskbar
+    W, H = 300, 40
+    RADIUS = 12
+    MARGIN_BOTTOM = 20          # gap above the taskbar
 
     def __init__(self):
         super().__init__(None, Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
@@ -44,7 +79,8 @@ class TalkBox(QWidget):
         self.mode = "hidden"
         self.text = ""
         self.lamp_alpha = 1.0
-        self.text_font = T.font(16, QFont.Weight.Medium)
+        self.text_font = T.font(14, QFont.Weight.Medium)
+        self.glass = False          # True once Windows agrees to blur behind the box
         self._native_done = False
         self._anim = None
 
@@ -127,6 +163,7 @@ class TalkBox(QWidget):
         style = _user32.GetWindowLongPtrW(hwnd, GWL_EXSTYLE)
         _user32.SetWindowLongPtrW(hwnd, GWL_EXSTYLE,
                                   style | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TRANSPARENT)
+        self.glass = enable_frosted_glass(hwnd)
         self._native_done = True
 
     def _appear(self):
@@ -190,36 +227,64 @@ class TalkBox(QWidget):
             return "Didn't catch any words", True
         return self.text, False
 
+    def _paint_glass(self, p):
+        """Frosted slate: a light tint over the blur, a bright hairline along the top
+        edge like light catching the glass, and a faint rim all round."""
+        body = QRectF(0.5, 0.5, self.W - 1, self.H - 1)
+        tint = QColor(T.SLATE)
+        # Enough slate that light text stays readable (about 5:1) even over a white window,
+        # thicker still if Windows didn't give us a blur.
+        tint.setAlphaF(0.70 if self.glass else 0.86)
+        p.setPen(Qt.NoPen)
+        p.setBrush(tint)
+        p.drawRoundedRect(body, self.RADIUS, self.RADIUS)
+
+        sheen = QLinearGradient(0, 0, 0, self.H)
+        sheen.setColorAt(0.0, QColor(255, 255, 255, 26))
+        sheen.setColorAt(0.5, QColor(255, 255, 255, 6))
+        sheen.setColorAt(1.0, QColor(255, 255, 255, 0))
+        p.setBrush(sheen)
+        p.drawRoundedRect(body, self.RADIUS, self.RADIUS)
+
+        rim = QLinearGradient(0, 0, 0, self.H)
+        rim.setColorAt(0.0, QColor(255, 255, 255, 70))
+        rim.setColorAt(1.0, QColor(255, 255, 255, 18))
+        p.setPen(QPen(QBrush(rim), 1))
+        p.setBrush(Qt.NoBrush)
+        p.drawRoundedRect(body, self.RADIUS, self.RADIUS)
+
     def paintEvent(self, _event):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
-        body = QRectF(0.5, 0.5, self.W - 1, self.H - 1)
-        bg = QColor(T.SLATE)
-        bg.setAlphaF(0.97)
-        p.setPen(QPen(QColor(T.RAIL), 1))
-        p.setBrush(bg)
-        p.drawRoundedRect(body, 14, 14)
+        p.setCompositionMode(QPainter.CompositionMode_Source)
+        p.fillRect(self.rect(), Qt.transparent)
+        p.setCompositionMode(QPainter.CompositionMode_SourceOver)
+        self._paint_glass(p)
 
         cy = self.H / 2
         colour = QColor(LAMP_COLOURS.get(self.mode, T.FADER))
         if self.mode == "done":
-            pen = QPen(colour, 2.2)
+            pen = QPen(colour, 2)
             pen.setCapStyle(Qt.RoundCap)
             pen.setJoinStyle(Qt.RoundJoin)
             p.setPen(pen)
-            p.drawPolyline([QPointF(17, cy), QPointF(21, cy + 4), QPointF(28, cy - 4)])
+            p.drawPolyline([QPointF(12, cy), QPointF(15.5, cy + 3.5), QPointF(21, cy - 3.5)])
         else:
             colour.setAlphaF(self.lamp_alpha if self.mode == "listening" else 1.0)
             p.setPen(Qt.NoPen)
             p.setBrush(colour)
-            p.drawEllipse(QPointF(23, cy), 5, 5)
+            p.drawEllipse(QPointF(17, cy), 4, 4)
 
-        draw_meter(p, QRectF(42, cy - 13, 82, 26), self.levels, cells=5, cell_w=4, gap=2,
-                   dim=self.mode != "listening")
+        draw_meter(p, QRectF(30, cy - 9, 49, 18), self.levels, cells=4, cell_w=3, gap=2,
+                   dim=self.mode != "listening", off_colour=QColor(255, 255, 255, 34))
 
         text, hint = self._line()
-        area = QRectF(140, 0, self.W - 140 - 18, self.H)
+        area = QRectF(90, 0, self.W - 90 - 14, self.H)
         p.setFont(self.text_font)
+        fm = QFontMetrics(self.text_font)
+        shown = fm.elidedText(text, Qt.ElideLeft, int(area.width()))
+        # A soft dark copy under the text keeps it readable over bright backgrounds.
+        p.setPen(QColor(0, 0, 0, 90))
+        p.drawText(area.translated(0, 1), Qt.AlignVCenter | Qt.AlignLeft, shown)
         p.setPen(QColor(T.FADER if hint else (T.TALLY_TEXT if self.mode == "error" else T.PAPER)))
-        shown = QFontMetrics(self.text_font).elidedText(text, Qt.ElideLeft, int(area.width()))
         p.drawText(area, Qt.AlignVCenter | Qt.AlignLeft, shown)

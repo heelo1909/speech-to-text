@@ -42,6 +42,17 @@ everything; Barlow Semi Condensed for the title and section headings. Scale in p
 - **The talk box never takes focus or clicks** (Qt flags plus WS_EX_NOACTIVATE/TRANSPARENT).
   `--selftest` checks this.
 
+## Talk box: frosted glass (our own take)
+
+- 300×40 px (it was 440×56) so it covers less of the screen; 14px text, a 4-cell meter, and a 4px lamp.
+- Windows acrylic blur behind it (`SetWindowCompositionAttribute`), corners rounded by DWM.
+- On top: slate tint at 70% (86% if Windows gives no blur), a white sheen fading down from the
+  top edge, a 1px rim brighter at the top, and a soft dark shadow under the text.
+- Why 70%: at 42% the light text dropped to about 3:1 over a white window. 70% keeps about 5:1
+  while still showing the blur.
+- Unlit meter cells are frosted white (14% alpha) here rather than the brown "lamp off" colour,
+  which looked dirty on glass.
+
 ## Changes made in review
 
 - I dropped all-caps "silkscreen" labels (a real desk has them, but the skill flags them as a template tell).

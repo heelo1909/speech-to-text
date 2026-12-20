@@ -18,14 +18,15 @@ def _mix(a, b, t):
 
 # ------------------------------------------------------------ meter bridge
 
-def draw_meter(p, rect, levels, cells, cell_w, gap, dim=False):
+def draw_meter(p, rect, levels, cells, cell_w, gap, dim=False, off_colour=None):
     """Columns of LED cells, newest on the right. A level of 0..1 lights that share
     of a column; the top cell lights red, like a clip light on a desk."""
     cols = max(1, int((rect.width() + gap) // (cell_w + gap)))
     cell_h = (rect.height() - gap * (cells - 1)) / cells
     history = list(levels)[-cols:]
     history = [0.0] * (cols - len(history)) + history
-    lit_c, top_c, off_c = QColor(T.LAMP), QColor(T.TALLY), QColor(T.LAMP_OFF)
+    lit_c, top_c = QColor(T.LAMP), QColor(T.TALLY)
+    off_c = QColor(off_colour) if off_colour is not None else QColor(T.LAMP_OFF)
     if dim:
         lit_c.setAlphaF(0.45)
         top_c.setAlphaF(0.45)
