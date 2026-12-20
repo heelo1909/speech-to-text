@@ -1,8 +1,10 @@
-# Local Dictation settings.
-# After editing, right-click the tray icon and choose "Restart (apply settings)".
+# Local Dictation settings. Most of these can be changed in the app's Settings tab.
 
 # Key to hold while talking. Examples: "right ctrl", "right alt", "f8", "caps lock".
-hotkey = "right ctrl"
+hotkey = "caps lock"
+
+# Microphone name as Windows shows it. Leave empty to use the Windows default.
+microphone = ""
 
 # "auto" = GPU if it works, otherwise CPU.  "cuda" = GPU only.  "cpu" = CPU only.
 device = "auto"
@@ -11,6 +13,10 @@ cpu_model = "small.en"
 
 # "en" for English, or "auto" to detect the language each time.
 language = "en"
+
+# Show the floating talk box while you hold the key, and your words in it as you speak.
+show_talk_box = true
+live_preview = true
 
 # Start/stop beeps.
 beeps = true
@@ -25,6 +31,6 @@ trailing_space = true
 words = ["Valorant", "Roblox", "Minecraft"]
 
 # Fix words Whisper keeps getting wrong:  "what it hears" = "what to type"
-# Matching ignores case and only replaces whole words.
-[replacements]
+# Matching ignores case and only replaces whole words. Example:
 # "chat gpt" = "ChatGPT"
+[replacements]

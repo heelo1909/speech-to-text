@@ -53,6 +53,25 @@ everything; Barlow Semi Condensed for the title and section headings. Scale in p
 - Unlit meter cells are frosted white (14% alpha) here rather than the brown "lamp off" colour,
   which looked dirty on glass.
 
+## Background: plotting-paper art (`backdrop.py`)
+
+- Original line art drawn in code: graph paper, a scatter plot with its fitted curve, polar
+  rings with plotted points and one amber arc, stacked signal traces, a triangle lattice with a
+  few shaded cells, nearest-neighbour constellations, histogram bars, and registration marks.
+- Each tab has its own seed, so each gets a different set of motifs, sizes and positions.
+  The art is stable (the same every time you open that tab), never animated, and cached per window size.
+- Lines sit at 3–9% opacity; only a few tiny amber points or arcs per tab.
+- A slate fade covers the left 70% (85% → 0% opacity) so the art grows from the right and
+  bottom while the reading column stays calm. Added after a review where traces ran behind helper text.
+
+## Cleanup tab
+
+- Switches apply instantly and save (unlike Settings, which has a Save button), because each
+  one is a single on/off with no dependencies on other fields. A note says so.
+- Slang and tone switches are disabled (35% opacity, grey labels) while grammar is off,
+  because they only affect the grammar pass.
+- "Try it" uses the same pipeline as dictation, with a "Going into" picker to show the per-app tone.
+
 ## Changes made in review
 
 - I dropped all-caps "silkscreen" labels (a real desk has them, but the skill flags them as a template tell).

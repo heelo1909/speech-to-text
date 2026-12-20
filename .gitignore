@@ -5,9 +5,14 @@
 # Whisper model, downloaded on first run (~1.6 GB)
 models/
 
+# Portable Ollama and the grammar model, set up by setup.bat (~4 GB)
+ollama/
+llm/
+
 # Runtime files
 dictate.log
 dictate.log.*
+ollama.log
 config.tmp
 __pycache__/
 *.pyc

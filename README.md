@@ -10,7 +10,14 @@ subscription and your audio never leaves the computer.
   level meter and your words as you say them. It never takes focus, so text still lands in your app.
 - **App window:** live transcript, history with copy buttons, and settings.
 - **Fast:** about 0.3 s to transcribe a sentence on an NVIDIA GPU. It falls back to the CPU automatically.
-- **Your vocabulary:** a word list for names and game terms, plus corrections ("chat gpt" → "ChatGPT").
+- **Grammar cleanup:** a small local AI model fixes punctuation, capitals and grammar, removes
+  "um" and "uh", and keeps only your correction when you say "3, no wait, 4". It keeps your slang
+  (switchable), and matches tone to the app: casual in Discord, full sentences in Word. If its
+  version changes your words too much, or answers what you dictated instead of cleaning it,
+  your original words are typed instead.
+- **Names spelled right:** over 100 brand, company and game names (YouTube, iPhone, ChatGPT,
+  PlayStation, Valorant...), plus your own word list and corrections.
+- **Cleanup tab:** switch each step on or off, and try messy sentences without dictating.
 
 ## Requirements
 
@@ -21,11 +28,17 @@ subscription and your audio never leaves the computer.
 ## Setup
 
 1. Clone or download this repo.
-2. Double-click **`Start Dictation.bat`**. The first time, it runs `setup.bat` to build a
-   private Python environment in this folder. On the first launch, the Whisper model
-   (about 1.6 GB) downloads into `models\`.
-3. When the status says **Ready on GPU** (or CPU), click into any text box, hold
+2. Run **`setup.bat`**. It builds a private Python environment in this folder and downloads
+   [Ollama](https://github.com/ollama/ollama) (about 1.7 GB), which runs the grammar model.
+   Nothing is installed system-wide.
+3. Double-click **`Start Dictation.bat`**. On first launch, the Whisper model (about 1.6 GB)
+   downloads into `models\`, and the grammar model (about 2 GB) into `llm\`.
+4. When the status says **Ready on GPU** (or CPU), click into any text box, hold
    **Right Ctrl**, talk, and let go.
+
+Graphics memory (measured on an RTX 5060): Whisper uses about 1 GB (int8), and the grammar
+model about 2.1 GB more while on, so about 3.1 GB in total. The grammar model unloads after 30
+idle minutes, and turning it off in the Cleanup tab frees it at once.
 
 If you move the folder, `Start Dictation.bat` notices and rebuilds the environment automatically.
 
@@ -58,8 +71,11 @@ python dictate.py --selftest       load the model, show the talk box, check it d
 | Part | File |
 |---|---|
 | Hotkey, microphone, Whisper, pasting | `localdictation/engine.py` |
+| Grammar pass and its safety checks | `localdictation/cleanup.py` |
+| Brand and game names | `localdictation/vocab.py` |
 | Talk box overlay | `localdictation/overlay.py` |
-| App window and settings | `localdictation/window.py` |
+| App window, Cleanup and Settings tabs | `localdictation/window.py` |
+| Geometric background art | `localdictation/backdrop.py` |
 | Colours, type, stylesheet | `localdictation/theme.py` (see [DESIGN.md](DESIGN.md)) |
 | Settings file and start with Windows | `localdictation/config.py` |
 | Tray icon and wiring | `localdictation/app.py` |

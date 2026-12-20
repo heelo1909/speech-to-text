@@ -135,6 +135,9 @@ def run(show_window=True, selftest=False):
     engine.levelChanged.connect(box.level)
     engine.partialText.connect(on_partial)
     engine.dictated.connect(on_dictated)
+    engine.grammarStatus.connect(window.cleanup.on_grammar)
+    engine.tried.connect(window.cleanup.on_tried)
+    window.cleanup.tryRequested.connect(engine.try_cleanup)
     window.settingsSaved.connect(on_saved)
     app.aboutToQuit.connect(engine.shutdown)
 
@@ -212,8 +215,16 @@ def render_previews(out_dir):
     win.grab().save(str(out / "2-window-listening.png"))
 
     win.show_tab(1)
+    win.cleanup.on_grammar("ready", "Ready, using qwen2.5:3b")
+    win.cleanup.try_input.setPlainText("um so i was gonna say we meet at 3 no wait 4 lol")
+    win.cleanup.on_tried({"raw": "", "text": "So I was gonna say we meet at 4 lol.",
+                          "changed": True, "latency": 0.38})
     app.processEvents()
-    win.grab().save(str(out / "3-window-settings.png"))
+    win.grab().save(str(out / "3-window-cleanup.png"))
+
+    win.show_tab(2)
+    app.processEvents()
+    win.grab().save(str(out / "3b-window-settings.png"))
 
     box = TalkBox()
     box.setWindowOpacity(1.0)

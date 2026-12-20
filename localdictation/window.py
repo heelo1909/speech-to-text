@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (QApplication, QButtonGroup, QComboBox, QFrame, QH
 
 from . import config
 from . import theme as T
+from .backdrop import Backdrop
 from .widgets import MeterBridge, StatusLamp, Switch, app_icon, check_icon, copy_icon
 
 MAX_HISTORY = 200
@@ -28,6 +29,13 @@ def friendly_app(stem):
     if not stem:
         return ""
     return APP_NAMES.get(stem.lower(), stem[:1].upper() + stem[1:])
+
+
+def typed_note(entry):
+    """'Typed into Discord in 0.62 s, grammar fixed'"""
+    app = friendly_app(entry["app"])
+    note = f"Typed into {app} in {entry['latency']:.2f} s" if app else f"Typed in {entry['latency']:.2f} s"
+    return note + (", grammar fixed" if entry.get("grammar") else "")
 
 
 def label(text="", role=None, wrap=False):
@@ -78,10 +86,10 @@ class HistoryRow(QFrame):
         body.setSpacing(4)
         text = label(entry["text"], wrap=True)
         text.setTextInteractionFlags(Qt.TextSelectableByMouse)
-        app = friendly_app(entry["app"])
-        took = f"{entry['latency']:.2f} s"
+        if entry.get("grammar"):
+            text.setToolTip(f"What Whisper heard: {entry['raw']}")
         body.addWidget(text)
-        body.addWidget(label(f"Typed into {app} in {took}" if app else f"Typed in {took}", "muted"))
+        body.addWidget(label(typed_note(entry), "muted"))
 
         self.copy = QPushButton()
         self.copy.setProperty("kind", "icon")
@@ -190,7 +198,7 @@ class DictationPage(QWidget):
             self._show("Listening…", True, f"Let go of {self.key} when you're done.")
         elif state == "transcribing":
             self.meter.set_dim(True)
-            self.caption.setText("Finishing up…")
+            self.caption.setText("Fixing grammar…" if detail == "Fixing grammar" else "Finishing up…")
         elif state == "error":
             self.meter.set_dim(True)
             self.caption.setText(detail)
@@ -210,9 +218,7 @@ class DictationPage(QWidget):
             self._show("Didn't catch any words.", True,
                        "Try holding the key a little longer, or speaking a bit louder.")
             return
-        app = friendly_app(entry["app"])
-        took = f"{entry['latency']:.2f} s"
-        self._show(entry["text"], False, f"Typed into {app} in {took}" if app else f"Typed in {took}")
+        self._show(entry["text"], False, typed_note(entry))
         self.add_history(entry)
 
     # ---- history
@@ -258,7 +264,7 @@ class SwitchRow(QFrame):
         row.addWidget(self.switch, 0, Qt.AlignVCenter)
 
     def mouseReleaseEvent(self, event):
-        if event.button() == Qt.LeftButton:
+        if event.button() == Qt.LeftButton and self.isEnabled():
             self.switch.toggle()
 
 
@@ -462,6 +468,198 @@ class SettingsPage(QWidget):
         self.saved.emit(cfg)
 
 
+# --------------------------------------------------------------- cleanup tab
+
+TRY_TARGETS = [("Any app", ""), ("Discord", "discord"), ("Word", "winword"), ("VS Code", "code")]
+
+
+class CleanupPage(QWidget):
+    """Switches for each cleanup step, applied right away, and a box to try them out."""
+
+    saved = Signal(dict)
+    tryRequested = Signal(str, str)        # text, app
+
+    def __init__(self, cfg):
+        super().__init__()
+        self.cfg = dict(cfg)
+        self._loading = False
+
+        page = QVBoxLayout(self)
+        page.setContentsMargins(0, 0, 0, 0)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.NoFrame)
+        body = QWidget()
+        body_row = QHBoxLayout(body)
+        body_row.setContentsMargins(0, 24, 12, 24)
+        column = QWidget()
+        column.setMaximumWidth(620)
+        self.form = QVBoxLayout(column)
+        self.form.setContentsMargins(0, 0, 0, 0)
+        self.form.setSpacing(0)
+        body_row.addWidget(column, 1)
+        body_row.addStretch(0)
+        scroll.setWidget(body)
+        page.addWidget(scroll)
+
+        status_row = QHBoxLayout()
+        status_row.addWidget(label("Grammar model", "field"))
+        status_row.addSpacing(14)
+        self.status = StatusLamp()
+        self.status.set_status("off", "Off")
+        status_row.addWidget(self.status)
+        status_row.addStretch()
+        self.form.addLayout(status_row)
+        self.form.addSpacing(6)
+        self.status_help = label("Runs on your graphics card. Nothing you say leaves this PC.",
+                                 "muted", wrap=True)
+        self.form.addWidget(self.status_help)
+
+        self.form.addSpacing(30)
+        self.form.addWidget(label("What gets fixed", "section"))
+        self.form.addSpacing(10)
+        self.grammar_row = self._switch(
+            "Fix grammar and punctuation",
+            "A small AI model tidies each dictation: punctuation, capitals, grammar, and filler "
+            "words like um and uh. If you correct yourself (\"3, no wait, 4\"), it keeps the "
+            "correction. Adds about a fifth of a second and uses about 2 GB of graphics memory; "
+            "turning it off frees that right away.")
+        self.slang_row = self._switch(
+            "Keep my slang",
+            "Leaves words like ngl, lowkey, gonna and fr the way you said them. Turn this off "
+            "to have them written out in standard English.")
+        self.tone_row = self._switch(
+            "Match tone to the app",
+            "Casual in Discord and game chat, full sentences in Word and Outlook, exact terms "
+            "in code editors.")
+        self.names_row = self._switch(
+            "Fix brand and game names",
+            "Spells over 100 names the right way, like YouTube, iPhone, ChatGPT, PlayStation "
+            "and Valorant. Works even with grammar off.")
+        self.form.addSpacing(4)
+        self.saved_note = label("Changes apply right away.", "muted")
+        self.form.addWidget(self.saved_note)
+
+        self.form.addSpacing(30)
+        self.form.addWidget(label("Try it", "section"))
+        self.form.addSpacing(10)
+        self.try_input = QPlainTextEdit()
+        self.try_input.setTabChangesFocus(True)
+        self.try_input.setFixedHeight(96)
+        self.try_input.setPlaceholderText("Type something messy, like: um so i was gonna say "
+                                          "we meet at 3 no wait 4 lol")
+        self.try_input.setAccessibleName("Text to clean up")
+        self.form.addWidget(self.try_input)
+        self.form.addSpacing(10)
+        controls = QHBoxLayout()
+        controls.setSpacing(12)
+        controls.addWidget(label("Going into", "field"))
+        self.try_target = QComboBox()
+        self.try_target.setCursor(Qt.PointingHandCursor)
+        self.try_target.setAccessibleName("Pretend the text is going into")
+        for text, value in TRY_TARGETS:
+            self.try_target.addItem(text, value)
+        controls.addWidget(self.try_target)
+        controls.addStretch()
+        self.try_btn = button("Clean it up", "primary")
+        self.try_btn.clicked.connect(self._try)
+        controls.addWidget(self.try_btn)
+        self.form.addLayout(controls)
+        self.form.addSpacing(16)
+        self.try_result = label("The cleaned-up version shows here.", "resultHint", wrap=True)
+        self.try_result.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        self.try_result.setAccessibleName("Cleaned-up text")
+        self.form.addWidget(self.try_result)
+        self.form.addSpacing(6)
+        self.try_note = label(role="muted", wrap=True)
+        self.form.addWidget(self.try_note)
+        self.form.addStretch()
+
+        self.load(cfg)
+        for row in (self.grammar_row, self.slang_row, self.tone_row, self.names_row):
+            row.switch.toggled.connect(self._changed)
+
+    def _switch(self, title, helper):
+        row = SwitchRow(title, helper)
+        self.form.addWidget(row)
+        return row
+
+    def load(self, cfg):
+        self._loading = True
+        self.cfg = dict(cfg)
+        self.grammar_row.switch.set_now(cfg["grammar"])
+        self.slang_row.switch.set_now(cfg["keep_slang"])
+        self.tone_row.switch.set_now(cfg["match_tone"])
+        self.names_row.switch.set_now(cfg["fix_names"])
+        self._sync_enabled()
+        self._loading = False
+
+    def _sync_enabled(self):
+        on = self.grammar_row.switch.isChecked()
+        for row in (self.slang_row, self.tone_row):
+            row.setEnabled(on)
+
+    def _changed(self, *_):
+        if self._loading:
+            return
+        self._sync_enabled()
+        cfg = dict(self.cfg,
+                   grammar=self.grammar_row.switch.isChecked(),
+                   keep_slang=self.slang_row.switch.isChecked(),
+                   match_tone=self.tone_row.switch.isChecked(),
+                   fix_names=self.names_row.switch.isChecked())
+        try:
+            config.save(cfg)
+        except OSError as e:
+            self.saved_note.setText(f"Couldn't save: {e}")
+            set_role(self.saved_note, "error")
+            return
+        self.cfg = cfg
+        self.saved_note.setText("Saved. Changes apply right away.")
+        set_role(self.saved_note, "muted")
+        self.saved.emit(cfg)
+
+    # ---- grammar model status
+    def on_grammar(self, state, words):
+        short = {"off": "Off", "starting": "Starting", "ready": "Ready",
+                 "error": "Needs attention", "missing": "Not set up"}
+        self.status.set_status(state, short.get(state, state))
+        if state == "ready":
+            self.status_help.setText(f"{words}. Runs on your graphics card. Nothing you say leaves this PC.")
+        elif state == "off":
+            self.status_help.setText("Off, so it isn't using any graphics memory. Turn on "
+                                     "\"Fix grammar and punctuation\" below to start it.")
+        else:
+            self.status_help.setText(words)
+        set_role(self.status_help, "error" if state in ("error", "missing") else "muted")
+
+    # ---- try it
+    def _try(self):
+        text = self.try_input.toPlainText().strip()
+        if not text:
+            self.try_note.setText("Type a sentence above first.")
+            self.try_input.setFocus()
+            return
+        self.try_btn.setEnabled(False)
+        self.try_note.setText("Cleaning up…")
+        self.tryRequested.emit(text, self.try_target.currentData())
+
+    def on_tried(self, result):
+        self.try_btn.setEnabled(True)
+        self.try_result.setText(result["text"])
+        set_role(self.try_result, "result")
+        took = f"{result['latency']:.2f} s"
+        if result["changed"]:
+            note = f"Cleaned up by the grammar model in {took}."
+        elif not self.cfg["grammar"]:
+            note = "Grammar fixing is off, so only names and your corrections were applied."
+        elif self.status.state != "ready":
+            note = "The grammar model isn't ready yet, so only names and your corrections were applied."
+        else:
+            note = f"Kept as it was ({took}). Either it was already fine, or the model's version changed too much to trust."
+        self.try_note.setText(note)
+
+
 # --------------------------------------------------------------- the window
 
 class MainWindow(QMainWindow):
@@ -478,9 +676,10 @@ class MainWindow(QMainWindow):
         self.resize(860, 700)
         self.setMinimumSize(600, 560)
 
-        central = QWidget()
+        central = Backdrop()                      # geometric art behind every tab
         central.setFocusPolicy(Qt.ClickFocus)     # holds focus on open so nothing shows a ring
         self.setCentralWidget(central)
+        self.backdrop = central
         outer = QVBoxLayout(central)
         outer.setContentsMargins(36, 26, 36, 0)
         outer.setSpacing(0)
@@ -496,7 +695,7 @@ class MainWindow(QMainWindow):
         tabs = QHBoxLayout()
         tabs.setSpacing(0)
         self.tab_group = QButtonGroup(self)
-        for i, name in enumerate(("Dictation", "Settings")):
+        for i, name in enumerate(("Dictation", "Cleanup", "Settings")):
             tab = button(name, "tab")
             tab.setCheckable(True)
             tab.setFocusPolicy(Qt.TabFocus)       # focus ring only when tabbing with the keyboard
@@ -508,13 +707,17 @@ class MainWindow(QMainWindow):
 
         self.stack = QStackedWidget()
         self.dictation = DictationPage(cfg)
+        self.cleanup = CleanupPage(cfg)
         self.settings = SettingsPage(cfg, microphones)
         self.stack.addWidget(self.dictation)
+        self.stack.addWidget(self.cleanup)
         self.stack.addWidget(self.settings)
         outer.addWidget(self.stack, 1)
         self.tab_group.idClicked.connect(self.stack.setCurrentIndex)
+        self.stack.currentChanged.connect(self.backdrop.set_variant)   # each tab, its own art
         self.tab_group.button(0).setChecked(True)
         self.settings.saved.connect(self._on_saved)
+        self.cleanup.saved.connect(self._on_saved)
 
     def show_tab(self, index):
         self.tab_group.button(index).setChecked(True)
@@ -523,12 +726,15 @@ class MainWindow(QMainWindow):
     # ---- engine updates
     def on_state(self, state, detail):
         words = {"loading": "Loading", "listening": "Listening",
-                 "transcribing": "Transcribing", "error": "Needs attention"}
+                 "transcribing": detail or "Transcribing", "error": "Needs attention"}
         self.status.set_status(state, detail if state == "ready" else words.get(state, state))
         self.dictation.on_state(state, detail)
 
     def _on_saved(self, cfg):
+        """Either tab saved: keep every tab working from the same settings."""
         self.cfg = cfg
+        self.settings.cfg = dict(cfg)
+        self.cleanup.cfg = dict(cfg)
         self.dictation.set_hotkey(cfg["hotkey"])
         self.settingsSaved.emit(cfg)
 

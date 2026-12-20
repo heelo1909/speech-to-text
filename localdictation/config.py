@@ -23,6 +23,11 @@ DEFAULTS = {
     "beeps": True,
     "min_seconds": 0.3,
     "trailing_space": True,
+    "grammar": True,
+    "grammar_model": "qwen2.5:3b",
+    "keep_slang": True,
+    "match_tone": True,
+    "fix_names": True,
     "words": [],
     "replacements": {},
 }
@@ -76,6 +81,17 @@ min_seconds = {min_seconds}
 # Add a space after each dictation so back-to-back dictations don't run together.
 trailing_space = {trailing_space}
 
+# Cleanup (the app's Cleanup tab). A small local AI model fixes grammar, punctuation and
+# filler words. It uses about 2 GB of graphics memory while on.
+grammar = {grammar}
+grammar_model = {grammar_model}
+# Leave slang like "ngl" and "lowkey" as said (false = write it out in standard English).
+keep_slang = {keep_slang}
+# Casual in chat apps, full sentences in Word/Outlook, exact terms in code editors.
+match_tone = {match_tone}
+# Spell brand, company and game names correctly (YouTube, iPhone, Valorant...).
+fix_names = {fix_names}
+
 # Names and jargon Whisper should listen for, which helps it spell them right.
 words = {words}
 
@@ -107,6 +123,11 @@ def save(cfg):
         beeps=_bool(cfg["beeps"]),
         min_seconds=repr(float(cfg["min_seconds"])),
         trailing_space=_bool(cfg["trailing_space"]),
+        grammar=_bool(cfg["grammar"]),
+        grammar_model=_str(cfg["grammar_model"]),
+        keep_slang=_bool(cfg["keep_slang"]),
+        match_tone=_bool(cfg["match_tone"]),
+        fix_names=_bool(cfg["fix_names"]),
         words="[" + ", ".join(_str(w) for w in cfg["words"]) + "]",
         replacements="".join(f"{_str(k)} = {_str(v)}\n" for k, v in cfg["replacements"].items()),
     )

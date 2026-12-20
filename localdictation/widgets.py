@@ -120,6 +120,8 @@ class Switch(QAbstractButton):
     def paintEvent(self, _event):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
+        if not self.isEnabled():
+            p.setOpacity(0.35)
         track = QRectF(5, 5, 40, 20)
         p.setPen(Qt.NoPen)
         p.setBrush(_mix(T.RAIL, T.LAMP, self._pos))
@@ -138,6 +140,8 @@ class Switch(QAbstractButton):
 STATE_COLOURS = {
     "loading": T.FADER, "ready": T.SAGE, "listening": T.TALLY,
     "transcribing": T.LAMP, "error": T.TALLY,
+    # grammar model states
+    "off": T.FADER, "starting": T.LAMP, "missing": T.TALLY,
 }
 
 

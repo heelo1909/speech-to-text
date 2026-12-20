@@ -71,14 +71,19 @@ That's fine alongside Valorant, Roblox and Minecraft.
 - Start with Windows
 - Custom word list
 
-**Phase 3 — Wispr-style cleanup**
-- Install Ollama and a 3B model
+> **Status (2026-12-20):** Phases 1–3 are done, along with a full UI (app window, Cleanup
+> tab, frosted talk box, geometric background) and per-app tone from Phase 4.
+> Snippets are what's left.
+
+**Phase 3 — Wispr-style cleanup** ✅
+- Install Ollama and a 3B model (portable, inside the project)
 - Prompt it to remove fillers, fix punctuation, apply self-corrections, and keep your meaning (no rewording)
-- Toggle: raw vs cleaned
+- Toggles in the Cleanup tab: grammar, slang, tone, names; safety check falls back to raw text
+- Built-in brand/company/game name spelling (`localdictation/vocab.py`)
 
 **Phase 4 — Context smarts**
-- Per-app styles based on the focused window
-- Snippets (say "my email" → inserts it)
+- ✅ Per-app styles based on the focused window (chat / writing / code)
+- ⬜ Snippets (say "my email" → inserts it)
 
 ---
 

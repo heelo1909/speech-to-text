@@ -25,6 +25,7 @@ LAMP_OFF = "#3F3829"    # unlit meter segment
 TALLY = "#E5534B"       # red: recording, clipping
 TALLY_TEXT = "#F07A72"  # red that passes 4.5:1 as text on SLATE
 SAGE = "#8DBE8F"        # ready
+DISABLED = "#6E7686"    # switched-off controls (meant to read as unavailable)
 
 FAMILY = "Segoe UI"           # replaced by Barlow once the font files load
 FAMILY_COND = "Segoe UI"
@@ -67,6 +68,8 @@ def palette():
         (QPalette.PlaceholderText, FADER), (QPalette.Link, LAMP),
     ]:
         pal.setColor(role, QColor(colour))
+    for role in (QPalette.WindowText, QPalette.Text, QPalette.ButtonText):
+        pal.setColor(QPalette.Disabled, role, QColor(DISABLED))
     return pal
 
 
@@ -81,6 +84,9 @@ QLabel[role="title"] {{ font-family: "{FAMILY_COND}"; font-size: 26px; font-weig
 QLabel[role="section"] {{ font-family: "{FAMILY_COND}"; font-size: 20px; font-weight: 600; }}
 QLabel[role="field"] {{ font-size: 16px; font-weight: 500; }}
 QLabel[role="muted"] {{ color: {FADER}; font-size: 14px; }}
+QLabel[role="muted"]:disabled, QLabel[role="field"]:disabled {{ color: {DISABLED}; }}
+QLabel[role="result"] {{ color: {PAPER}; font-size: 20px; }}
+QLabel[role="resultHint"] {{ color: {FADER}; font-size: 20px; }}
 QLabel[role="error"] {{ color: {TALLY_TEXT}; font-size: 14px; }}
 QLabel[role="transcript"] {{ color: {PAPER}; font-size: 26px; }}
 QLabel[role="transcriptHint"] {{ color: {FADER}; font-size: 26px; }}
