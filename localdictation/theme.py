@@ -82,6 +82,7 @@ QToolTip {{ background: {CONSOLE}; color: {PAPER}; border: 1px solid {RAIL};
 QLabel {{ background: transparent; }}
 QLabel[role="title"] {{ font-family: "{FAMILY_COND}"; font-size: 26px; font-weight: 600; }}
 QLabel[role="section"] {{ font-family: "{FAMILY_COND}"; font-size: 20px; font-weight: 600; }}
+QLabel[role="bannerTitle"] {{ font-family: "{FAMILY_COND}"; font-size: 30px; font-weight: 600; }}
 QLabel[role="field"] {{ font-size: 16px; font-weight: 500; }}
 QLabel[role="muted"] {{ color: {FADER}; font-size: 14px; }}
 QLabel[role="muted"]:disabled, QLabel[role="field"]:disabled {{ color: {DISABLED}; }}

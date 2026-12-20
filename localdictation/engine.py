@@ -19,7 +19,7 @@ from pathlib import Path
 import numpy as np
 from PySide6.QtCore import QObject, Signal
 
-from . import vocab
+from . import places, vocab
 from .cleanup import Cleaner
 from .config import ROOT
 
@@ -202,12 +202,32 @@ class Engine(QObject):
         if self.model is not None and (cfg["hotkey"] != old["hotkey"] or self.state == "error"):
             if self._bind_hotkey():
                 self._ready()
+        if self.model is not None and (cfg["gpu_model"] != old["gpu_model"]
+                                       or cfg["cpu_model"] != old["cpu_model"]):
+            self._reload_whisper()
         if self.model is not None:
             if not cfg["grammar"] and old["grammar"]:
                 self._stop_grammar()
             elif cfg["grammar"] and (not old["grammar"] or cfg["grammar_model"] != old["grammar_model"]
                                      or self.grammar_state[0] in ("error", "off")):
                 self._start_grammar()
+
+    def _reload_whisper(self):
+        """Swap the speech model in the background; dictation waits while it loads."""
+        def reload():
+            self._set_state("loading", "Switching the speech model")
+            with self.model_lock:                    # no transcription mid-swap
+                old_model = self.model
+                self.model = None
+                del old_model
+                try:
+                    self.model, self.where = load_model(self.cfg)
+                except Exception:  # noqa: BLE001
+                    log.exception("Speech model failed to load")
+                    self._set_state("error", "The speech model didn't load. Open the log file for details.")
+                    return
+            self._ready()
+        threading.Thread(target=reload, daemon=True, name="model-reload").start()
 
     # ---- grammar pass
     def _grammar(self, state, words):
@@ -418,9 +438,9 @@ class Engine(QObject):
         return self._fix_words(" ".join(s.text.strip() for s in segments).strip())
 
     def _fix_words(self, text):
-        """Brand names first, then the user's own corrections, so theirs always win."""
+        """Brand and place names first, then the user's own corrections, so theirs always win."""
         if self.cfg["fix_names"]:
-            text = vocab.fix_names(text)
+            text = places.fix_places(vocab.fix_names(text))
         for pattern, typed in self.replacements:
             text = pattern.sub(lambda _m, t=typed: t, text)
         return text

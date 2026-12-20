@@ -2,15 +2,32 @@
 
 import time
 
-from PySide6.QtCore import QSize, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QSize, Qt, QTimer, Signal
 from PySide6.QtWidgets import (QApplication, QButtonGroup, QComboBox, QFrame, QHBoxLayout,
-                               QLabel, QMainWindow, QPlainTextEdit, QPushButton, QScrollArea,
-                               QStackedWidget, QVBoxLayout, QWidget)
+                               QLabel, QLayout, QMainWindow, QPlainTextEdit, QPushButton,
+                               QScrollArea, QStackedWidget, QVBoxLayout, QWidget)
 
 from . import config
 from . import theme as T
 from .backdrop import Backdrop
-from .widgets import MeterBridge, StatusLamp, Switch, app_icon, check_icon, copy_icon
+from .scene import SceneCard
+
+
+def banner(title, subtitle, seed):
+    """A short scene card at the top of a tab, with its title on the calm left side."""
+    card = SceneCard(seed=seed, horizon=0.52, show_grid=False)
+    card.setFixedHeight(124)
+    box = QVBoxLayout(card)
+    box.setContentsMargins(28, 22, 28, 20)
+    box.setSpacing(4)
+    box.addWidget(label(title, "bannerTitle"))
+    sub = label(subtitle, "muted", wrap=True)
+    sub.setMaximumWidth(360)
+    box.addWidget(sub)
+    box.addStretch()
+    return card
+from .widgets import (AppMark, EmptyPlot, MeterBridge, SpeedChart, StatTile, StatusLamp, Switch,
+                      app_icon, check_icon, copy_icon)
 
 MAX_HISTORY = 200
 
@@ -88,8 +105,9 @@ class HistoryRow(QFrame):
         text.setTextInteractionFlags(Qt.TextSelectableByMouse)
         if entry.get("grammar"):
             text.setToolTip(f"What Whisper heard: {entry['raw']}")
+        meta = label(typed_note(entry), "muted")
         body.addWidget(text)
-        body.addWidget(label(typed_note(entry), "muted"))
+        body.addWidget(meta)
 
         self.copy = QPushButton()
         self.copy.setProperty("kind", "icon")
@@ -104,6 +122,22 @@ class HistoryRow(QFrame):
         row.addWidget(when)
         row.addLayout(body, 1)
         row.addWidget(self.copy, 0, Qt.AlignTop)
+        self.text_label, self.meta_label = text, meta
+
+    def hasHeightForWidth(self):
+        # Use the fixed height from fit(); the wrapped labels' own height-for-width answer
+        # is what made scroll areas squash and overlap rows.
+        return False
+
+    def fit(self, row_width):
+        """Fix this row's height for a given width. Wrapped labels don't report their real
+        height inside scroll areas, so a full list would squash rows instead of scrolling."""
+        text_width = max(80, row_width - 42 - 16 - 40 - 16)
+        flags = Qt.TextWordWrap
+        text_h = self.text_label.fontMetrics().boundingRect(0, 0, text_width, 10_000, flags,
+                                                            self.entry["text"]).height()
+        meta_h = self.meta_label.fontMetrics().height()
+        self.setFixedHeight(max(40, text_h) + 4 + meta_h + 28)
 
     def _copy(self):
         QApplication.clipboard().setText(self.entry["text"])
@@ -127,21 +161,48 @@ class DictationPage(QWidget):
         page.setContentsMargins(0, 24, 0, 0)
         page.setSpacing(0)
 
-        card = QFrame(objectName="liveCard")
-        live = QVBoxLayout(card)
-        live.setContentsMargins(24, 22, 24, 20)
-        live.setSpacing(14)
-        self.meter = MeterBridge(cells=9, cell_w=6, gap=3)
-        self.meter.setFixedHeight(64)
+        # The live card: a horizon scene whose front ridge follows your voice, your words
+        # on the calm left side, and the LED meter as the ground along the bottom.
+        self.card = SceneCard(seed=11, live=True)
+        self.card.setMinimumHeight(300)
+        live = QVBoxLayout(self.card)
+        live.setContentsMargins(28, 26, 28, 16)
+        live.setSpacing(10)
+        words_row = QHBoxLayout()
+        words = QVBoxLayout()
+        words.setSpacing(10)
         self.transcript = label(wrap=True)
-        self.transcript.setMinimumHeight(68)
         self.transcript.setTextInteractionFlags(Qt.TextSelectableByMouse)
         self.transcript.setAccessibleName("What you said")
         self.caption = label(role="muted", wrap=True)
+        words.addWidget(self.transcript)
+        words.addWidget(self.caption)
+        words.addStretch()
+        words_row.addLayout(words, 11)
+        words_row.addStretch(9)
+        live.addLayout(words_row, 1)
+        self.meter = MeterBridge(cells=6, cell_w=5, gap=3, axes=True)
+        self.meter.setFixedHeight(52)
         live.addWidget(self.meter)
-        live.addWidget(self.transcript)
-        live.addWidget(self.caption)
-        page.addWidget(card)
+        page.addWidget(self.card)
+
+        # This session: three numbers and a chart of how long each dictation took to type.
+        page.addSpacing(26)
+        page.addWidget(label("This session", "section"))
+        page.addSpacing(10)
+        session = QHBoxLayout()
+        session.setSpacing(22)
+        self.count_tile = StatTile("Dictations")
+        self.words_tile = StatTile("Words")
+        self.speed_tile = StatTile("Typical time")
+        for tile in (self.count_tile, self.words_tile, self.speed_tile):
+            session.addWidget(tile, 0, Qt.AlignTop)
+        session.addSpacing(8)
+        self.chart = SpeedChart()
+        session.addWidget(self.chart, 1)
+        page.addLayout(session)
+        self.entries = []
+        self._update_stats()
 
         head = QHBoxLayout()
         head.addWidget(label("History", "section"))
@@ -151,7 +212,7 @@ class DictationPage(QWidget):
         self.clear_btn.clicked.connect(self.clear_history)
         self.clear_btn.hide()
         head.addWidget(self.clear_btn)
-        page.addSpacing(28)
+        page.addSpacing(18)
         page.addLayout(head)
         page.addSpacing(4)
 
@@ -162,13 +223,21 @@ class DictationPage(QWidget):
         self.rows = QVBoxLayout(body)
         self.rows.setContentsMargins(0, 0, 12, 20)
         self.rows.setSpacing(0)
-        self.empty = label("Your dictations show up here. They're kept until you quit "
-                           "and never saved to disk.", "muted", wrap=True)
-        self.empty.setContentsMargins(0, 10, 0, 0)
+        # Make the list's real height binding, so the scroll area scrolls instead of squashing.
+        self.rows.setSizeConstraint(QLayout.SetMinimumSize)
+        self.empty = QWidget()
+        empty_row = QHBoxLayout(self.empty)
+        empty_row.setContentsMargins(0, 12, 0, 0)
+        empty_row.setSpacing(18)
+        empty_row.addWidget(EmptyPlot(), 0, Qt.AlignTop)
+        empty_row.addWidget(label("Your dictations show up here. They're kept until you quit "
+                                  "and never saved to disk.", "muted", wrap=True), 1, Qt.AlignVCenter)
         self.rows.addWidget(self.empty)
         self.rows.addStretch()
         scroll.setWidget(body)
         page.addWidget(scroll, 1)
+        self.history_scroll = scroll
+        scroll.viewport().installEventFilter(self)          # refit rows when the width changes
 
         self.on_state("loading", "")
 
@@ -195,8 +264,11 @@ class DictationPage(QWidget):
         elif state == "listening":
             self.showing_result = False
             self.meter.clear()
+            self.card.clear_levels()
+            self.card.set_lit(True)
             self._show("Listening…", True, f"Let go of {self.key} when you're done.")
         elif state == "transcribing":
+            self.card.set_lit(False)
             self.meter.set_dim(True)
             self.caption.setText("Fixing grammar…" if detail == "Fixing grammar" else "Finishing up…")
         elif state == "error":
@@ -207,6 +279,7 @@ class DictationPage(QWidget):
     def on_level(self, value):
         if self.state == "listening":
             self.meter.push(value)
+            self.card.push_level(value)
 
     def on_partial(self, text):
         if self.state in ("listening", "transcribing"):
@@ -220,12 +293,39 @@ class DictationPage(QWidget):
             return
         self._show(entry["text"], False, typed_note(entry))
         self.add_history(entry)
+        self.entries.append(entry)
+        self.chart.add(entry)
+        self._update_stats()
+
+    def _update_stats(self):
+        n = len(self.entries)
+        self.count_tile.set_value(str(n) if n else "0")
+        self.words_tile.set_value(f"{sum(len(e['text'].split()) for e in self.entries):,}")
+        if n:
+            times = sorted(e["latency"] for e in self.entries)
+            self.speed_tile.set_value(f"{times[n // 2]:.2f} s")
+        else:
+            self.speed_tile.set_value("–")
 
     # ---- history
+    def _row_width(self):
+        return self.history_scroll.viewport().width() - self.rows.contentsMargins().right()
+
+    def eventFilter(self, obj, event):
+        if obj is self.history_scroll.viewport() and event.type() == QEvent.Resize:
+            width = self._row_width()
+            for i in range(1, self.rows.count() - 1):
+                row = self.rows.itemAt(i).widget()
+                if isinstance(row, HistoryRow):
+                    row.fit(width)
+        return super().eventFilter(obj, event)
+
     def add_history(self, entry):
         self.empty.hide()
         self.clear_btn.show()
-        self.rows.insertWidget(1, HistoryRow(entry))
+        row = HistoryRow(entry)
+        row.fit(self._row_width())
+        self.rows.insertWidget(1, row)
         while self.rows.count() - 2 > MAX_HISTORY:          # minus the empty note and stretch
             old = self.rows.takeAt(self.rows.count() - 2).widget()
             old.deleteLater()
@@ -235,6 +335,9 @@ class DictationPage(QWidget):
             self.rows.takeAt(1).widget().deleteLater()
         self.empty.show()
         self.clear_btn.hide()
+        self.entries = []
+        self.chart.clear()
+        self._update_stats()
 
 
 # ------------------------------------------------------------- settings tab
@@ -243,6 +346,8 @@ HOTKEYS = [("Right Ctrl", "right ctrl"), ("Right Alt", "right alt"), ("Right Shi
            ("Caps Lock", "caps lock"), ("F8", "f8"), ("F9", "f9"), ("F10", "f10"),
            ("Scroll Lock", "scroll lock"), ("Pause", "pause"), ("Insert", "insert")]
 LANGUAGES = [("English", "en"), ("Detect automatically", "auto")]
+SPEECH_MODELS = [("Fast (large-v3-turbo)", "large-v3-turbo"),
+                 ("Most accurate (large-v3)", "large-v3")]
 FIXES_HELP = "One per line, written as: what it hears = what to type. For example: chat gpt = ChatGPT"
 
 
@@ -278,8 +383,10 @@ class SettingsPage(QWidget):
         self._loading = False
 
         page = QVBoxLayout(self)
-        page.setContentsMargins(0, 0, 0, 0)
+        page.setContentsMargins(0, 24, 0, 0)
         page.setSpacing(0)
+        page.addWidget(banner("Settings", "Your hotkey, microphone, and how dictation "
+                              "behaves while you talk.", seed=37))
 
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
@@ -302,6 +409,11 @@ class SettingsPage(QWidget):
         self._field("Microphone", self.mic, "Windows default follows the input set in Windows sound settings.")
         self.lang = QComboBox()
         self._field("Language", self.lang, "English is faster and more accurate if it's all you speak.")
+        self.speech_model = QComboBox()
+        self._field("Speech model", self.speech_model,
+                    "Most accurate takes about twice as long (around 0.45 s instead of 0.2 s) and "
+                    "uses about 0.6 GB more graphics memory. Try it if it often mishears you. "
+                    "The first switch downloads it (about 3 GB).")
 
         self._section("While you talk")
         self.box_row = self._switch("Show the talk box",
@@ -318,7 +430,9 @@ class SettingsPage(QWidget):
         self._section("Vocabulary")
         self.words = self._text_box()
         self._field("Words to listen for", self.words,
-                    "One per line. Names, game terms, anything it keeps misspelling.")
+                    "One per line. Friends' names, your town and school, game terms: anything it "
+                    "mishears. Whisper listens for these while you talk, which helps far more "
+                    "than fixing spelling afterwards.")
         self.fixes = self._text_box()
         self.fixes_help = self._field("Corrections", self.fixes, FIXES_HELP)
 
@@ -341,7 +455,7 @@ class SettingsPage(QWidget):
         page.addLayout(footer)
 
         self.load(cfg)
-        for combo in (self.hotkey, self.mic, self.lang):
+        for combo in (self.hotkey, self.mic, self.lang, self.speech_model):
             combo.currentIndexChanged.connect(self._dirty)
         for row in (self.box_row, self.live_row, self.beep_row, self.space_row, self.startup_row):
             row.switch.toggled.connect(self._dirty)
@@ -399,6 +513,8 @@ class SettingsPage(QWidget):
         mics = [("Windows default", "")] + [(m, m) for m in self.microphones]
         self._fill(self.mic, mics, cfg["microphone"], f"{cfg['microphone']} (not connected)")
         self._fill(self.lang, LANGUAGES, cfg["language"], f"{cfg['language']} (from the settings file)")
+        self._fill(self.speech_model, SPEECH_MODELS, cfg["gpu_model"],
+                   f"{cfg['gpu_model']} (from the settings file)")
         self.box_row.switch.set_now(cfg["show_talk_box"])
         self.live_row.switch.set_now(cfg["live_preview"])
         self.beep_row.switch.set_now(cfg["beeps"])
@@ -423,6 +539,7 @@ class SettingsPage(QWidget):
         cfg["hotkey"] = self.hotkey.currentData()
         cfg["microphone"] = self.mic.currentData()
         cfg["language"] = self.lang.currentData()
+        cfg["gpu_model"] = self.speech_model.currentData()
         cfg["show_talk_box"] = self.box_row.switch.isChecked()
         cfg["live_preview"] = self.live_row.switch.isChecked()
         cfg["beeps"] = self.beep_row.switch.isChecked()
@@ -485,7 +602,9 @@ class CleanupPage(QWidget):
         self._loading = False
 
         page = QVBoxLayout(self)
-        page.setContentsMargins(0, 0, 0, 0)
+        page.setContentsMargins(0, 24, 0, 0)
+        page.addWidget(banner("Cleanup", "Choose what gets fixed after Whisper hears you, "
+                              "and try it on your own words.", seed=23))
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.NoFrame)
@@ -533,9 +652,11 @@ class CleanupPage(QWidget):
             "Casual in Discord and game chat, full sentences in Word and Outlook, exact terms "
             "in code editors.")
         self.names_row = self._switch(
-            "Fix brand and game names",
-            "Spells over 100 names the right way, like YouTube, iPhone, ChatGPT, PlayStation "
-            "and Valorant. Works even with grammar off.")
+            "Fix names and places",
+            "Spells over 100 brand and game names (YouTube, iPhone, ChatGPT, Valorant) and 600 "
+            "places (countries, capitals, cities, states) correctly, and fixes near misses like "
+            "\"Reykjavick\". Works even with grammar off. For your own town and friends' names, "
+            "add them under Settings, Words to listen for.")
         self.form.addSpacing(4)
         self.saved_note = label("Changes apply right away.", "muted")
         self.form.addWidget(self.saved_note)
@@ -673,8 +794,8 @@ class MainWindow(QMainWindow):
         self._chrome_done = False
         self.setWindowTitle("Local Dictation")
         self.setWindowIcon(app_icon())
-        self.resize(860, 700)
-        self.setMinimumSize(600, 560)
+        self.resize(880, 820)
+        self.setMinimumSize(640, 620)
 
         central = Backdrop()                      # geometric art behind every tab
         central.setFocusPolicy(Qt.ClickFocus)     # holds focus on open so nothing shows a ring
@@ -685,6 +806,8 @@ class MainWindow(QMainWindow):
         outer.setSpacing(0)
 
         head = QHBoxLayout()
+        head.setSpacing(12)
+        head.addWidget(AppMark(30))
         head.addWidget(label("Local Dictation", "title"))
         head.addStretch()
         self.status = StatusLamp()

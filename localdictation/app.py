@@ -202,10 +202,15 @@ def render_previews(out_dir):
     win.grab().save(str(out / "1-window-empty.png"))
 
     now = time.time()
-    for n, (text, app_name, latency) in enumerate(SAMPLES):
+    extra = [("ok", "discord", 0.18), ("be there in five", "discord", 0.21),
+             ("the essay is due on thursday", "winword", 0.34), ("gg", "discord", 0.16),
+             ("can we move practice to six", "discord", 0.24), ("thanks for the help today", "olk", 0.29),
+             ("push the fix after lunch", "code", 0.38), ("on my way", "discord", 0.19)]
+    for n, (text, app_name, latency) in enumerate(extra + SAMPLES):
         win.dictation.on_state("listening", "")
-        win.dictation.on_dictated({"text": text, "seconds": 3.0, "latency": latency,
-                                   "app": app_name, "time": now - 60 * (len(SAMPLES) - n)})
+        win.dictation.on_dictated({"text": text, "seconds": 3.0, "latency": latency, "raw": text,
+                                   "grammar": n % 3 == 0, "app": app_name,
+                                   "time": now - 60 * (len(SAMPLES) + len(extra) - n)})
     win.on_state("ready", "Ready on GPU")
     win.on_state("listening", "Listening")
     for v in levels:

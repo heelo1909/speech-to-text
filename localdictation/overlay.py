@@ -11,7 +11,7 @@ from ctypes import wintypes
 from PySide6.QtCore import (QEasingCurve, QParallelAnimationGroup, QPoint, QPointF,
                             QPropertyAnimation, QRectF, Qt, QTimer, QVariantAnimation)
 from PySide6.QtGui import (QBrush, QColor, QCursor, QFont, QFontMetrics, QGuiApplication,
-                           QLinearGradient, QPainter, QPen)
+                           QLinearGradient, QPainter, QPainterPath, QPen)
 from PySide6.QtWidgets import QWidget
 
 from . import theme as T
@@ -93,6 +93,15 @@ class TalkBox(QWidget):
         self._pulse.setLoopCount(-1)
         self._pulse.valueChanged.connect(self._set_lamp_alpha)
 
+        # While transcribing, an amber arc sweeps around the lamp's ring.
+        self.sweep = 0.0
+        self._sweep = QVariantAnimation(self)
+        self._sweep.setDuration(900)
+        self._sweep.setStartValue(0.0)
+        self._sweep.setEndValue(360.0)
+        self._sweep.setLoopCount(-1)
+        self._sweep.valueChanged.connect(self._set_sweep)
+
         self._hide_timer = QTimer(self)
         self._hide_timer.setSingleShot(True)
         self._hide_timer.timeout.connect(self.dismiss)
@@ -120,6 +129,8 @@ class TalkBox(QWidget):
     def transcribing(self):
         self._stop_pulse()
         self.mode = "transcribing"
+        if T.animations_enabled():
+            self._sweep.start()
         self.update()
 
     def done(self, text):
@@ -143,7 +154,12 @@ class TalkBox(QWidget):
     # ---- showing and hiding
     def _stop_pulse(self):
         self._pulse.stop()
+        self._sweep.stop()
         self.lamp_alpha = 1.0
+
+    def _set_sweep(self, value):
+        self.sweep = float(value)
+        self.update()
 
     def _set_lamp_alpha(self, value):
         self.lamp_alpha = float(value)
@@ -239,6 +255,18 @@ class TalkBox(QWidget):
         p.setBrush(tint)
         p.drawRoundedRect(body, self.RADIUS, self.RADIUS)
 
+        # Faint graph paper etched into the glass.
+        shape = QPainterPath()
+        shape.addRoundedRect(body, self.RADIUS, self.RADIUS)
+        p.save()
+        p.setClipPath(shape)
+        p.setPen(QPen(QColor(255, 255, 255, 9), 1))
+        for x in range(8, self.W, 8):
+            p.drawLine(QPointF(x + 0.5, 0), QPointF(x + 0.5, self.H))
+        for y in range(8, self.H, 8):
+            p.drawLine(QPointF(0, y + 0.5), QPointF(self.W, y + 0.5))
+        p.restore()
+
         sheen = QLinearGradient(0, 0, 0, self.H)
         sheen.setColorAt(0.0, QColor(255, 255, 255, 26))
         sheen.setColorAt(0.5, QColor(255, 255, 255, 6))
@@ -253,6 +281,35 @@ class TalkBox(QWidget):
         p.setBrush(Qt.NoBrush)
         p.drawRoundedRect(body, self.RADIUS, self.RADIUS)
 
+    def _paint_lamp(self, p, c):
+        """A target ring with four ticks (like a registration mark) around the state lamp."""
+        colour = QColor(LAMP_COLOURS.get(self.mode, T.FADER))
+        ring = QColor(colour)
+        ring.setAlphaF(0.45)
+        p.setBrush(Qt.NoBrush)
+        p.setPen(QPen(ring, 1))
+        p.drawEllipse(c, 7, 7)
+        for dx, dy in ((0, -1), (1, 0), (0, 1), (-1, 0)):
+            p.drawLine(QPointF(c.x() + dx * 8.5, c.y() + dy * 8.5),
+                       QPointF(c.x() + dx * 10.5, c.y() + dy * 10.5))
+        if self.mode == "transcribing" and self._sweep.state() == QVariantAnimation.Running:
+            arc = QPen(QColor(T.LAMP), 1.8)
+            arc.setCapStyle(Qt.RoundCap)
+            p.setPen(arc)
+            p.drawArc(QRectF(c.x() - 7, c.y() - 7, 14, 14), int(-self.sweep * 16), 100 * 16)
+        if self.mode == "done":
+            pen = QPen(colour, 1.8)
+            pen.setCapStyle(Qt.RoundCap)
+            pen.setJoinStyle(Qt.RoundJoin)
+            p.setPen(pen)
+            p.drawPolyline([QPointF(c.x() - 3.5, c.y()), QPointF(c.x() - 1, c.y() + 2.5),
+                            QPointF(c.x() + 3.5, c.y() - 2.5)])
+            return
+        colour.setAlphaF(self.lamp_alpha if self.mode == "listening" else 1.0)
+        p.setPen(Qt.NoPen)
+        p.setBrush(colour)
+        p.drawEllipse(c, 3.5, 3.5)
+
     def paintEvent(self, _event):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
@@ -262,20 +319,9 @@ class TalkBox(QWidget):
         self._paint_glass(p)
 
         cy = self.H / 2
-        colour = QColor(LAMP_COLOURS.get(self.mode, T.FADER))
-        if self.mode == "done":
-            pen = QPen(colour, 2)
-            pen.setCapStyle(Qt.RoundCap)
-            pen.setJoinStyle(Qt.RoundJoin)
-            p.setPen(pen)
-            p.drawPolyline([QPointF(12, cy), QPointF(15.5, cy + 3.5), QPointF(21, cy - 3.5)])
-        else:
-            colour.setAlphaF(self.lamp_alpha if self.mode == "listening" else 1.0)
-            p.setPen(Qt.NoPen)
-            p.setBrush(colour)
-            p.drawEllipse(QPointF(17, cy), 4, 4)
+        self._paint_lamp(p, QPointF(18, cy))
 
-        draw_meter(p, QRectF(30, cy - 9, 49, 18), self.levels, cells=4, cell_w=3, gap=2,
+        draw_meter(p, QRectF(34, cy - 9, 47, 18), self.levels, cells=4, cell_w=3, gap=2,
                    dim=self.mode != "listening", off_colour=QColor(255, 255, 255, 34))
 
         text, hint = self._line()
