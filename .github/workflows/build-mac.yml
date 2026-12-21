@@ -47,16 +47,19 @@ jobs:
           grep "file test" "$LOCALDICTATION_HOME/dictate.log" | tail -1
           grep -qi "quick test of local dictation" "$LOCALDICTATION_HOME/dictate.log"
 
-      # GitHub's Mac runners are virtual machines and may not expose the Metal GPU, so this
-      # step records what happens without failing the build; real Macs always have Metal.
-      - name: Try the Apple GPU (MLX)
-        continue-on-error: true
+      # Must pass before anything is published: the Apple GPU is how Macs get fast dictation.
+      - name: Check the built app transcribes on the Apple GPU (MLX)
         run: |
           APP="dist/mac/Local Dictation.app/Contents/MacOS/LocalDictation"
           export LOCALDICTATION_HOME="$RUNNER_TEMP/ld-home"
           printf 'device = "mlx"\ngpu_model = "large-v3-turbo"\n' > "$LOCALDICTATION_HOME/config.toml"
-          "$APP" --file test.wav || echo "Apple GPU run failed (see dictate.log)"
-          grep -i "apple gpu\|file test\|error\|failed" "$LOCALDICTATION_HOME/dictate.log" | tail -5
+          "$APP" --file test.wav 2> "$RUNNER_TEMP/mlx-stderr.txt"
+          cat "$RUNNER_TEMP/mlx-stderr.txt"
+          grep "file test" "$LOCALDICTATION_HOME/dictate.log" | tail -1
+          grep "file test" "$LOCALDICTATION_HOME/dictate.log" | tail -1 | grep -q "on Apple GPU"
+          if grep -q "unrecognized arguments" "$RUNNER_TEMP/mlx-stderr.txt"; then
+            echo "A helper process failed to start"; exit 1
+          fi
 
       - name: Keep the screenshots and log
         if: always()

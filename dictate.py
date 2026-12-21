@@ -85,4 +85,8 @@ def main():
 
 
 if __name__ == "__main__":
+    # A packaged app relaunches itself for helper processes (MLX's downloads use one);
+    # without this, the relaunch is read as an unknown command line and fails.
+    import multiprocessing
+    multiprocessing.freeze_support()
     sys.exit(main())

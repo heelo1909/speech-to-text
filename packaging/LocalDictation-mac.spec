@@ -12,11 +12,11 @@ datas += collect_data_files("faster_whisper")          # the voice-activity mode
 # tokenizer and mel-filter files mlx_whisper reads at run time must come along.
 datas += collect_data_files("mlx") + collect_data_files("mlx_whisper") + collect_data_files("tiktoken")
 binaries = (collect_dynamic_libs("ctranslate2") + collect_dynamic_libs("onnxruntime")
-            + collect_dynamic_libs("mlx"))
+            + collect_dynamic_libs("mlx") + collect_dynamic_libs("hf_xet"))   # fast model downloads
 hiddenimports = (collect_submodules("localdictation") + collect_submodules("pynput")
                  + collect_submodules("mlx") + collect_submodules("mlx_whisper")
                  + collect_submodules("tiktoken_ext")
-                 + ["pyperclip", "sounddevice", "AppKit", "Quartz", "mlx.core"])
+                 + ["pyperclip", "sounddevice", "AppKit", "Quartz", "mlx.core", "hf_xet"])
 excludes = ["tkinter", "PySide6.QtQml", "PySide6.QtQuick", "PySide6.QtPdf", "PySide6.Qt3DCore",
             "PySide6.QtWebEngineCore", "PySide6.QtMultimedia", "PySide6.QtDesigner",
             "keyboard", "winsound", "pytest", "IPython",
