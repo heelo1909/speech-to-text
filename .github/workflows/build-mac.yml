@@ -3,8 +3,12 @@ name: Build Mac app
 on:
   workflow_dispatch:
     inputs:
+      publish:
+        description: "Attach the .dmg to the release below (off = build and check only)"
+        type: boolean
+        default: false
       tag:
-        description: "Release to attach the .dmg to (leave empty to only build)"
+        description: "Release to attach the .dmg to"
         default: "v1.0.0"
         required: false
 
@@ -70,7 +74,7 @@ jobs:
           path: dist/release/*.dmg
 
       - name: Attach the .dmg to the release
-        if: inputs.tag != ''
+        if: inputs.publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "${{ inputs.tag }}" dist/release/*.dmg --clobber
