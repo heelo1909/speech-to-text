@@ -17,6 +17,9 @@ subscription and your audio never leaves the computer.
   your original words are typed instead.
 - **Names spelled right:** over 100 brand, company and game names (YouTube, iPhone, ChatGPT,
   PlayStation, Valorant...), plus your own word list and corrections.
+- **Hands-free:** double-tap the hotkey to keep listening without holding it; tap again to finish, or press Esc to throw it away.
+- **Game mode:** while VALORANT, Roblox or Minecraft (or a game you add) is running, the grammar model pauses to free about 2 GB of graphics memory, and comes back when you close it.
+- **Noise reduction (optional):** turns down steady background sound before Whisper hears it. Off by default, because Whisper already handles noise well.
 - **Cleanup tab:** switch each step on or off, and try messy sentences without dictating.
 
 ## Requirements

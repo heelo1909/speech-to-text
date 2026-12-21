@@ -266,7 +266,11 @@ class DictationPage(QWidget):
             self.meter.clear()
             self.card.clear_levels()
             self.card.set_lit(True)
-            self._show("Listening…", True, f"Let go of {self.key} when you're done.")
+            if detail == "Hands-free":
+                self._show("Listening hands-free…", True,
+                           f"Tap {self.key} when you're done, or press Esc to throw it away.")
+            else:
+                self._show("Listening…", True, f"Let go of {self.key} when you're done.")
         elif state == "transcribing":
             self.card.set_lit(False)
             self.meter.set_dim(True)
@@ -345,6 +349,7 @@ class DictationPage(QWidget):
 HOTKEYS = [("Right Ctrl", "right ctrl"), ("Right Alt", "right alt"), ("Right Shift", "right shift"),
            ("Caps Lock", "caps lock"), ("F8", "f8"), ("F9", "f9"), ("F10", "f10"),
            ("Scroll Lock", "scroll lock"), ("Pause", "pause"), ("Insert", "insert")]
+NOISE_LEVELS = [("Off", "off"), ("Light", "light"), ("Strong", "strong")]
 LANGUAGES = [("English", "en"), ("Detect automatically", "auto")]
 SPEECH_MODELS = [("Fast (large-v3-turbo)", "large-v3-turbo"),
                  ("Most accurate (large-v3)", "large-v3")]
@@ -414,8 +419,16 @@ class SettingsPage(QWidget):
                     "Most accurate takes about twice as long (around 0.45 s instead of 0.2 s) and "
                     "uses about 0.6 GB more graphics memory. Try it if it often mishears you. "
                     "The first switch downloads it (about 3 GB).")
+        self.noise = QComboBox()
+        self._field("Noise reduction", self.noise,
+                    "Turns down steady background sound like fans, hiss and game music before "
+                    "Whisper hears it. Whisper already copes well with noise, so leave this off "
+                    "unless you're somewhere loud. It can't remove other people's voices.")
 
         self._section("While you talk")
+        self.hands_row = self._switch("Hands-free with a double tap",
+                                      "Double-tap the hotkey to keep listening without holding it. "
+                                      "Tap once more to finish, or press Esc to throw it away.")
         self.box_row = self._switch("Show the talk box",
                                     "A small box at the bottom of the screen shows it's listening.")
         self.live_row = self._switch("Show words as you speak",
@@ -426,6 +439,19 @@ class SettingsPage(QWidget):
         self._section("Typing")
         self.space_row = self._switch("Add a space after each dictation",
                                       "Keeps back-to-back dictations from running together.")
+
+        self._section("Gaming")
+        self.game_row = self._switch("Game mode",
+                                     "While VALORANT, Roblox or Minecraft is running, the grammar "
+                                     "model pauses to free about 2 GB of graphics memory. It "
+                                     "starts again when you close the game.")
+        self.game_pause_row = self._switch("Turn off dictation during games",
+                                           "Ignore the hotkey while a game is running, so you "
+                                           "can't start dictating by accident.")
+        self.extra_games = self._text_box(76)
+        self._field("Other games", self.extra_games,
+                    "One program name per line, like FortniteClient-Win64-Shipping.exe. Find "
+                    "it in Task Manager under Details while the game is running.")
 
         self._section("Vocabulary")
         self.words = self._text_box()
@@ -455,11 +481,13 @@ class SettingsPage(QWidget):
         page.addLayout(footer)
 
         self.load(cfg)
-        for combo in (self.hotkey, self.mic, self.lang, self.speech_model):
+        for combo in (self.hotkey, self.mic, self.lang, self.speech_model, self.noise):
             combo.currentIndexChanged.connect(self._dirty)
-        for row in (self.box_row, self.live_row, self.beep_row, self.space_row, self.startup_row):
+        for row in (self.box_row, self.live_row, self.beep_row, self.space_row, self.startup_row,
+                    self.hands_row, self.game_row, self.game_pause_row):
             row.switch.toggled.connect(self._dirty)
-        for box in (self.words, self.fixes):
+        self.game_row.switch.toggled.connect(self.game_pause_row.setEnabled)
+        for box in (self.words, self.fixes, self.extra_games):
             box.textChanged.connect(self._dirty)
 
     # ---- building blocks
@@ -489,10 +517,10 @@ class SettingsPage(QWidget):
         self.form.addWidget(row)
         return row
 
-    def _text_box(self):
+    def _text_box(self, height=112):
         box = QPlainTextEdit()
         box.setTabChangesFocus(True)
-        box.setFixedHeight(112)
+        box.setFixedHeight(height)
         return box
 
     @staticmethod
@@ -515,6 +543,13 @@ class SettingsPage(QWidget):
         self._fill(self.lang, LANGUAGES, cfg["language"], f"{cfg['language']} (from the settings file)")
         self._fill(self.speech_model, SPEECH_MODELS, cfg["gpu_model"],
                    f"{cfg['gpu_model']} (from the settings file)")
+        self._fill(self.noise, NOISE_LEVELS, cfg["noise_reduction"],
+                   f"{cfg['noise_reduction']} (from the settings file)")
+        self.hands_row.switch.set_now(cfg["hands_free"])
+        self.game_row.switch.set_now(cfg["game_mode"])
+        self.game_pause_row.switch.set_now(cfg["game_pause_dictation"])
+        self.game_pause_row.setEnabled(cfg["game_mode"])
+        self.extra_games.setPlainText("\n".join(cfg["extra_games"]))
         self.box_row.switch.set_now(cfg["show_talk_box"])
         self.live_row.switch.set_now(cfg["live_preview"])
         self.beep_row.switch.set_now(cfg["beeps"])
@@ -540,6 +575,12 @@ class SettingsPage(QWidget):
         cfg["microphone"] = self.mic.currentData()
         cfg["language"] = self.lang.currentData()
         cfg["gpu_model"] = self.speech_model.currentData()
+        cfg["noise_reduction"] = self.noise.currentData()
+        cfg["hands_free"] = self.hands_row.switch.isChecked()
+        cfg["game_mode"] = self.game_row.switch.isChecked()
+        cfg["game_pause_dictation"] = self.game_pause_row.switch.isChecked()
+        cfg["extra_games"] = [g.strip() for g in self.extra_games.toPlainText().splitlines()
+                              if g.strip()]
         cfg["show_talk_box"] = self.box_row.switch.isChecked()
         cfg["live_preview"] = self.live_row.switch.isChecked()
         cfg["beeps"] = self.beep_row.switch.isChecked()
@@ -742,11 +783,15 @@ class CleanupPage(QWidget):
 
     # ---- grammar model status
     def on_grammar(self, state, words):
-        short = {"off": "Off", "starting": "Starting", "ready": "Ready",
+        short = {"off": "Off", "starting": "Starting", "ready": "Ready", "paused": "Paused",
                  "error": "Needs attention", "missing": "Not set up"}
         self.status.set_status(state, short.get(state, state))
         if state == "ready":
             self.status_help.setText(f"{words}. Runs on your graphics card. Nothing you say leaves this PC.")
+        elif state == "paused":
+            self.status_help.setText(f"{words}, so the game gets the graphics memory. It starts "
+                                     "again by itself when you close the game. Turn off game "
+                                     "mode in Settings to keep it running.")
         elif state == "off":
             self.status_help.setText("Off, so it isn't using any graphics memory. Turn on "
                                      "\"Fix grammar and punctuation\" below to start it.")
@@ -791,6 +836,8 @@ class MainWindow(QMainWindow):
         self.cfg = dict(cfg)
         self.tray = None
         self._told_about_tray = False
+        self.game = ""
+        self._last_state = ("loading", "")
         self._chrome_done = False
         self.setWindowTitle("Local Dictation")
         self.setWindowIcon(app_icon())
@@ -848,10 +895,20 @@ class MainWindow(QMainWindow):
 
     # ---- engine updates
     def on_state(self, state, detail):
-        words = {"loading": "Loading", "listening": "Listening",
+        words = {"loading": "Loading", "listening": detail or "Listening",
                  "transcribing": detail or "Transcribing", "error": "Needs attention"}
+        if state == "ready" and self.game:
+            detail = f"{detail} · game mode"
         self.status.set_status(state, detail if state == "ready" else words.get(state, state))
+        self._last_state = (state, detail.split(" · ")[0] if state == "ready" else detail)
         self.dictation.on_state(state, detail)
+
+    def on_game(self, name):
+        """Game mode noticed a game starting or stopping."""
+        self.game = name
+        state, detail = self._last_state
+        if state == "ready":
+            self.on_state(state, detail)
 
     def _on_saved(self, cfg):
         """Either tab saved: keep every tab working from the same settings."""

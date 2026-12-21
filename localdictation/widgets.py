@@ -378,7 +378,7 @@ STATE_COLOURS = {
     "loading": T.FADER, "ready": T.SAGE, "listening": T.TALLY,
     "transcribing": T.LAMP, "error": T.TALLY,
     # grammar model states
-    "off": T.FADER, "starting": T.LAMP, "missing": T.TALLY,
+    "off": T.FADER, "starting": T.LAMP, "missing": T.TALLY, "paused": T.FADER,
 }
 
 

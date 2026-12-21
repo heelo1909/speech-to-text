@@ -77,6 +77,7 @@ class TalkBox(QWidget):
         self.setFixedSize(self.W, self.H)
         self.levels = collections.deque(maxlen=64)
         self.mode = "hidden"
+        self.hint = "Listening"
         self.text = ""
         self.lamp_alpha = 1.0
         self.text_font = T.font(14, QFont.Weight.Medium)
@@ -107,10 +108,10 @@ class TalkBox(QWidget):
         self._hide_timer.timeout.connect(self.dismiss)
 
     # ---- what the engine drives
-    def begin(self):
+    def begin(self, hint="Listening"):
         self._hide_timer.stop()
         self.levels.clear()
-        self.mode, self.text = "listening", ""
+        self.mode, self.text, self.hint = "listening", "", hint
         if T.animations_enabled():
             self._pulse.start()
         self._appear()
@@ -234,7 +235,7 @@ class TalkBox(QWidget):
     def _line(self):
         """(text, is_hint) for the current mode."""
         if self.mode == "listening":
-            return (self.text, False) if self.text else ("Listening", True)
+            return (self.text, False) if self.text else (self.hint, True)
         if self.mode == "transcribing":
             return (self.text, False) if self.text else ("Finishing up", True)
         if self.mode == "done":

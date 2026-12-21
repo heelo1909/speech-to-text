@@ -107,7 +107,8 @@ def run(show_window=True, selftest=False):
         if not settings["cfg"]["show_talk_box"]:
             return
         if state == "listening":
-            box.begin()
+            key = config.pretty_key(settings["cfg"]["hotkey"])
+            box.begin(f"Hands-free · tap {key}" if detail == "Hands-free" else "Listening")
         elif state == "transcribing":
             box.transcribing()
         elif state == "ready" and box.mode in ("listening", "transcribing"):
@@ -136,6 +137,7 @@ def run(show_window=True, selftest=False):
     engine.partialText.connect(on_partial)
     engine.dictated.connect(on_dictated)
     engine.grammarStatus.connect(window.cleanup.on_grammar)
+    engine.gameChanged.connect(window.on_game)
     engine.tried.connect(window.cleanup.on_tried)
     window.cleanup.tryRequested.connect(engine.try_cleanup)
     window.settingsSaved.connect(on_saved)
@@ -230,6 +232,15 @@ def render_previews(out_dir):
     win.show_tab(2)
     app.processEvents()
     win.grab().save(str(out / "3b-window-settings.png"))
+    from PySide6.QtWidgets import QScrollArea
+    scroll = win.settings.findChild(QScrollArea)
+    scroll.verticalScrollBar().setValue(win.settings.hands_row.y() - 40)
+    app.processEvents()
+    win.grab().save(str(out / "3c-window-settings-hands-free.png"))
+    scroll.verticalScrollBar().setValue(win.settings.game_row.y() - 60)
+    app.processEvents()
+    win.grab().save(str(out / "3d-window-settings-gaming.png"))
+    scroll.verticalScrollBar().setValue(0)
 
     box = TalkBox()
     box.setWindowOpacity(1.0)
@@ -240,6 +251,9 @@ def render_previews(out_dir):
     box.grab().save(str(out / "4-box-listening.png"))
     box.mode, box.text = "listening", ""
     box.grab().save(str(out / "5-box-listening-start.png"))
+    box.begin("Hands-free · tap Caps Lock")
+    app.processEvents()
+    box.grab().save(str(out / "5b-box-hands-free.png"))
     box.mode = "transcribing"
     box.text = "so the plan for tonight is ranked until ten and then we stop"
     box.grab().save(str(out / "6-box-finishing.png"))

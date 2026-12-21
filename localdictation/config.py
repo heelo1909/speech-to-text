@@ -23,6 +23,11 @@ DEFAULTS = {
     "beeps": True,
     "min_seconds": 0.3,
     "trailing_space": True,
+    "hands_free": True,
+    "noise_reduction": "off",
+    "game_mode": True,
+    "game_pause_dictation": False,
+    "extra_games": [],
     "grammar": True,
     "grammar_model": "qwen2.5:3b",
     "keep_slang": True,
@@ -81,6 +86,20 @@ min_seconds = {min_seconds}
 # Add a space after each dictation so back-to-back dictations don't run together.
 trailing_space = {trailing_space}
 
+# Double-tap the hotkey to keep listening without holding it; tap once more to finish.
+hands_free = {hands_free}
+
+# Clean up background noise before Whisper hears it: "off", "light" or "strong".
+noise_reduction = {noise_reduction}
+
+# Game mode: while VALORANT, Roblox or Minecraft (or a game listed below) is running, the
+# grammar model is paused to free about 2 GB of graphics memory. It comes back afterwards.
+game_mode = {game_mode}
+# Also ignore the hotkey while a game is running.
+game_pause_dictation = {game_pause_dictation}
+# More games, by program name, e.g. "FortniteClient-Win64-Shipping.exe".
+extra_games = {extra_games}
+
 # Cleanup (the app's Cleanup tab). A small local AI model fixes grammar, punctuation and
 # filler words. It uses about 2 GB of graphics memory while on.
 grammar = {grammar}
@@ -123,6 +142,11 @@ def save(cfg):
         beeps=_bool(cfg["beeps"]),
         min_seconds=repr(float(cfg["min_seconds"])),
         trailing_space=_bool(cfg["trailing_space"]),
+        hands_free=_bool(cfg["hands_free"]),
+        noise_reduction=_str(cfg["noise_reduction"]),
+        game_mode=_bool(cfg["game_mode"]),
+        game_pause_dictation=_bool(cfg["game_pause_dictation"]),
+        extra_games="[" + ", ".join(_str(g) for g in cfg["extra_games"]) + "]",
         grammar=_bool(cfg["grammar"]),
         grammar_model=_str(cfg["grammar_model"]),
         keep_slang=_bool(cfg["keep_slang"]),

@@ -19,7 +19,7 @@ from pathlib import Path
 import numpy as np
 from PySide6.QtCore import QObject, Signal
 
-from . import places, vocab
+from . import denoise, games, places, vocab
 from .cleanup import Cleaner
 from .config import ROOT
 
@@ -28,6 +28,10 @@ log = logging.getLogger("dictate")
 SAMPLE_RATE = 16000          # what Whisper expects
 BLOCK = 512                  # 32 ms of audio per mic callback, so ~31 level updates a second
 PREVIEW_EVERY = 0.7          # seconds between live previews while the key is held
+DOUBLE_TAP = 0.45            # a second press this soon after a tap starts hands-free
+HANDS_FREE_MAX = 300         # hands-free stops by itself after 5 minutes
+GAME_CHECK_EVERY = 3         # seconds between checks for a running game
+TOGGLE_KEYS = {"caps lock", "scroll lock", "num lock"}
 MODELS_DIR = ROOT / "models"
 
 
@@ -165,6 +169,7 @@ class Engine(QObject):
     dictated = Signal(dict)             # {text, raw, grammar, seconds, latency, app, time}
     grammarStatus = Signal(str, str)    # off / starting / ready / error / missing, and words
     tried = Signal(dict)                # result of try_cleanup(): {raw, text, changed, latency}
+    gameChanged = Signal(str)           # name of the running game, or '' when there's none
 
     def __init__(self, cfg):
         super().__init__()
@@ -182,6 +187,12 @@ class Engine(QObject):
         self.model_lock = threading.Lock()
         self.jobs = queue.Queue()
         self._hooks = []
+        self.game = ""                   # running game, when game mode is on
+        self.hands_free = False          # recording without holding the key
+        self._last_tap = 0.0             # when a too-short tap ended, for double-tap
+        self._swallow_release = False    # ignore the release of the key that began/ended hands-free
+        self._esc_hook = None
+        self._key_down = False
         self._compile()
 
     # ---- settings
@@ -206,10 +217,17 @@ class Engine(QObject):
                                        or cfg["cpu_model"] != old["cpu_model"]):
             self._reload_whisper()
         if self.model is not None:
-            if not cfg["grammar"] and old["grammar"]:
-                self._stop_grammar()
-            elif cfg["grammar"] and (not old["grammar"] or cfg["grammar_model"] != old["grammar_model"]
-                                     or self.grammar_state[0] in ("error", "off")):
+            if cfg["game_mode"] != old["game_mode"] or cfg["extra_games"] != old["extra_games"]:
+                self._check_game()
+            if not self._grammar_wanted():
+                if self.grammar_state[0] not in ("off", "paused"):
+                    self._stop_grammar()
+                elif self.game and cfg["grammar"]:
+                    self._grammar("paused", f"Paused while {self.game} is running")
+                elif not cfg["grammar"]:
+                    self._grammar("off", "Off")
+            elif (not old["grammar"] or cfg["grammar_model"] != old["grammar_model"]
+                  or self.grammar_state[0] in ("error", "off", "paused")):
                 self._start_grammar()
 
     def _reload_whisper(self):
@@ -258,19 +276,52 @@ class Engine(QObject):
                 log.exception("Grammar model failed to start")
                 self._grammar("error", f"The grammar model didn't start: {e}")
                 return
-            if self.cfg["grammar"]:
+            if self._grammar_wanted():
                 self._grammar("ready", f"Ready, using {model}")
-            else:                                       # switched off while it was loading
+            else:                                       # switched off, or a game started, meanwhile
                 self.cleaner.stop()
-                self._grammar("off", "Off")
+                self._grammar_idle()
+
+    def _grammar_wanted(self):
+        return self.cfg["grammar"] and not (self.cfg["game_mode"] and self.game)
+
+    def _grammar_idle(self):
+        """Say why the grammar model isn't running."""
+        if self.cfg["grammar"] and self.game:
+            self._grammar("paused", f"Paused while {self.game} is running")
+        else:
+            self._grammar("off", "Off")
 
     def _stop_grammar(self):
         def stop():
             with self._grammar_lock:
                 if self.cleaner is not None:
                     self.cleaner.stop()
-                self._grammar("off", "Off")
+                self._grammar_idle()
         threading.Thread(target=stop, daemon=True, name="grammar-stop").start()
+
+    # ---- game mode
+    def _watch_games(self):
+        while True:
+            try:
+                self._check_game()
+            except Exception:  # noqa: BLE001 - never let a check stop the watcher
+                log.exception("Checking for games failed")
+            time.sleep(GAME_CHECK_EVERY)
+
+    def _check_game(self):
+        found = games.running_game(self.cfg["extra_games"]) if self.cfg["game_mode"] else ""
+        if found == self.game:
+            return
+        self.game = found
+        log.info("Game mode: %s", f"{found} is running" if found else "no game running")
+        self.gameChanged.emit(found)
+        if found and self.grammar_state[0] in ("ready", "starting"):
+            self._stop_grammar()                        # frees about 2 GB of graphics memory
+        elif found and self.cfg["grammar"]:
+            self._grammar_idle()
+        elif not found and self.cfg["grammar"] and self.grammar_state[0] in ("paused", "off"):
+            self._start_grammar()
 
     def _polish(self, text, app):
         """Grammar pass, then names and the user's own corrections again (theirs win)."""
@@ -317,7 +368,9 @@ class Engine(QObject):
         threading.Thread(target=self._worker, daemon=True, name="transcriber").start()
         if self._bind_hotkey():
             self._ready()
-        if self.cfg["grammar"]:
+        self._check_game()
+        threading.Thread(target=self._watch_games, daemon=True, name="game-watch").start()
+        if self._grammar_wanted():
             self._start_grammar()
 
     def _bind_hotkey(self):
@@ -329,9 +382,12 @@ class Engine(QObject):
                 pass
         self._hooks = []
         key = self.cfg["hotkey"]
+        # Toggle keys used as the hotkey are kept from reaching Windows, so holding Caps Lock to
+        # talk doesn't leave caps on.
+        suppress = key in TOGGLE_KEYS
         try:
-            self._hooks = [keyboard.on_press_key(key, self._press),
-                           keyboard.on_release_key(key, self._release)]
+            self._hooks = [keyboard.on_press_key(key, self._press, suppress=suppress),
+                           keyboard.on_release_key(key, self._release, suppress=suppress)]
         except ValueError:
             log.error("Unknown hotkey %r", key)
             self._set_state("error", f"\"{key}\" isn't a key this app knows. Pick another hotkey in Settings.")
@@ -362,8 +418,22 @@ class Engine(QObject):
         self.levelChanged.emit(level_of(block))
 
     def _press(self, _event=None):
-        if self.recording or self.model is None:      # key auto-repeat, or still loading
+        if self._key_down:                              # Windows repeats a held key's press
             return
+        self._key_down = True
+        if self.model is None:                          # still loading
+            return
+        if self.hands_free:                             # third press: finish hands-free
+            if self.recording:
+                self._swallow_release = True
+                self._finish()
+            return
+        if self.recording:
+            return
+        if self.game and self.cfg["game_mode"] and self.cfg["game_pause_dictation"]:
+            return                                      # dictation is off while a game runs
+        double = self.cfg["hands_free"] and time.monotonic() - self._last_tap < DOUBLE_TAP
+        self._last_tap = 0.0
         self.frames = []
         try:
             self.stream = open_input_stream(self.cfg["microphone"], self._on_audio)
@@ -377,27 +447,84 @@ class Engine(QObject):
         self.recording = True
         self.session += 1
         self._beep(880)
-        self._set_state("listening", "Listening")
+        if double:
+            self.hands_free = True
+            self._swallow_release = True                # letting go doesn't stop hands-free
+            self._hook_escape(True)
+            threading.Thread(target=self._hands_free_limit, args=(self.session,),
+                             daemon=True, name="hands-free-limit").start()
+            self._set_state("listening", "Hands-free")
+        else:
+            self._set_state("listening", "Listening")
         if self.cfg["live_preview"]:
             threading.Thread(target=self._preview_loop, args=(self.session,),
                              daemon=True, name="preview").start()
 
     def _release(self, _event=None):
-        if not self.recording:
+        self._key_down = False
+        if self._swallow_release:
+            self._swallow_release = False
             return
+        if self.recording and not self.hands_free:
+            self._finish()
+
+    def _stop_mic(self):
         self.recording = False
         try:
             self.stream.stop()
             self.stream.close()
         except Exception:  # noqa: BLE001
             log.exception("Closing the microphone failed")
+
+    def _finish(self):
+        """Stop recording and send the audio off to be typed."""
+        was_hands_free = self.hands_free
+        self._end_hands_free()
+        self._stop_mic()
         self._beep(520)
         audio = np.concatenate(self.frames) if self.frames else np.zeros(0, np.float32)
         if len(audio) / SAMPLE_RATE < self.cfg["min_seconds"]:
-            self._ready()                               # accidental tap
+            if not was_hands_free:
+                self._last_tap = time.monotonic()       # maybe the first half of a double tap
+            self._ready()
             return
         self._set_state("transcribing", "Transcribing")
         self.jobs.put(audio)
+
+    def cancel(self):
+        """Esc during hands-free: throw the recording away."""
+        if not self.recording:
+            return
+        self._end_hands_free()
+        self._stop_mic()
+        self._beep(330)
+        log.info("Hands-free dictation cancelled")
+        self._ready()
+
+    def _end_hands_free(self):
+        if self.hands_free:
+            self.hands_free = False
+            self._hook_escape(False)
+
+    def _hook_escape(self, on):
+        import keyboard
+        if self._esc_hook is not None:
+            try:
+                keyboard.unhook(self._esc_hook)
+            except (KeyError, ValueError):
+                pass
+            self._esc_hook = None
+        if on:
+            self._esc_hook = keyboard.on_press_key("esc", lambda _e: self.cancel())
+
+    def _hands_free_limit(self, session):
+        deadline = time.monotonic() + HANDS_FREE_MAX
+        while time.monotonic() < deadline:
+            time.sleep(1)
+            if not (self.recording and self.hands_free and self.session == session):
+                return
+        log.info("Hands-free reached %d s; finishing", HANDS_FREE_MAX)
+        self._finish()
 
     def _preview_loop(self, session):
         """Re-transcribe what's been said so far, so people can watch it work."""
@@ -427,6 +554,7 @@ class Engine(QObject):
 
     # ---- transcription
     def _transcribe(self, audio, beam_size):
+        audio = denoise.reduce_noise(audio, self.cfg["noise_reduction"])
         segments, _ = self.model.transcribe(
             audio,
             language=self.language,
