@@ -97,24 +97,24 @@ Settings, downloaded models and logs live in `%LOCALAPPDATA%\LocalDictation` on 
 
 <br>
 
-You need Windows 10/11, [uv](https://docs.astral.sh/uv/) (it installs the right Python by itself)
-and [Node.js](https://nodejs.org).
+You need Windows 10/11 and [uv](https://docs.astral.sh/uv/) (it installs the right Python by itself).
 
 1. Clone this repo.
 2. Run **`Run\setup.bat`**. It builds a self-contained Python environment for the speech engine and
    downloads [Ollama](https://github.com/ollama/ollama), which runs the grammar model. Nothing is
    installed system-wide.
-3. Double-click **`Run\Start Dictation.bat`**. The first time, it installs the desktop app's parts
-   with npm; then it opens the app, which starts the engine itself.
+3. Double-click **`Run\Start Dictation.bat`**. It opens the app in the tray. To see what it's doing
+   while you test, use **`Run\Dictation (console).bat`** instead.
 
 Running from source, everything the app downloads or saves (speech models, the grammar
 model, your settings, notes and logs) lives in the `data\` folder, which git ignores.
 
-The engine also runs on its own, which is handy for testing:
+A few switches are handy for testing:
 
 ```text
 python dictate.py --file a.wav     transcribe a WAV file (a quick test)
-python dictate.py --server         run the engine for the desktop app (JSON over stdin/stdout)
+python dictate.py --preview DIR    save screenshots of every screen and talk-box state
+python dictate.py --selftest       start, load the model, flash the talk box, quit
 ```
 
 </details>
@@ -124,13 +124,13 @@ python dictate.py --server         run the engine for the desktop app (JSON over
 
 <br>
 
-- **Windows:** `powershell -ExecutionPolicy Bypass -File packaging\build_desktop_windows.ps1`
-  packages the engine with PyInstaller and the app with electron-builder, and puts the installer
-  and the full GPU zip in `dist\release`.
+- **Windows:** `powershell -ExecutionPolicy Bypass -File packaging\build_windows.ps1` packages the
+  app with PyInstaller, wraps it in a setup program with [NSIS](https://nsis.sourceforge.io), and
+  puts the setup program, `latest.yml` (for the updater) and the full GPU zip in `dist\release`.
 - **Mac:** the [Build Mac app](.github/workflows/build-mac.yml) workflow builds the `.dmg` on
   GitHub's Apple Silicon machines. Before it attaches anything to a release, it checks that the
-  engine transcribes speech on both the CPU and the Apple GPU, and that the whole app starts and
-  draws every screen. To build on your own Mac instead, run `bash packaging/build_desktop_mac.sh`.
+  app transcribes speech on both the CPU and the Apple GPU, and that it draws every screen. To
+  build on your own Mac instead, run `bash packaging/build_mac.sh`.
 
 </details>
 
@@ -139,19 +139,20 @@ python dictate.py --server         run the engine for the desktop app (JSON over
 
 <br>
 
-Two parts: a Python **speech engine** that listens, transcribes and types, and an
-**Electron + React desktop app** for everything you see. The app starts the engine and they
-talk in JSON lines over its stdin and stdout. Design notes are in [DESIGN.md](DESIGN.md).
+One Python program in two halves: `localdictation/core` listens, transcribes and types, and
+`localdictation/ui` is the native Qt window, talk box and tray icon. Design notes are in
+[DESIGN.md](DESIGN.md).
 
 | Part | File |
 |---|---|
-| The app: windows, talk box, tray, starting the engine | `desktop/electron/main.cjs`, `engine.cjs` |
-| The main window's tabs | `desktop/src/pages/` |
-| The talk box | `desktop/src/talkbox.tsx` |
-| How the app draws your voice | `desktop/src/lib/recorder.ts` |
-| Horizon scene and background | `desktop/src/lib/scene.ts` |
-| Colours and type | `desktop/src/theme.css` |
-| The engine's JSON link to the app | `localdictation/server.py` |
+| Wiring the engine, window, talk box and tray together | `localdictation/app.py` |
+| The main window and its tabs | `localdictation/ui/window.py`, `ui/pages/` |
+| The talk box | `localdictation/ui/talkbox.py` |
+| How the app draws your voice | `localdictation/ui/recorder.py` |
+| Horizon scene and background | `localdictation/ui/scene.py`, `backdrop.py` |
+| Colours and type | `localdictation/ui/theme.py` |
+| Updates from GitHub Releases | `localdictation/core/updater.py`, `packaging/installer.nsi` |
+| Computer audio for notes (Windows) | `localdictation/core/system_audio.py` |
 | Decides what happens when | `localdictation/core/engine.py` |
 | Hold to talk, double-tap hands-free, Esc | `localdictation/core/talkkey.py` |
 | Microphone and loudness | `localdictation/core/audio.py` |
@@ -159,7 +160,7 @@ talk in JSON lines over its stdin and stdout. Design notes are in [DESIGN.md](DE
 | Brand, place and your own word fixes | `localdictation/core/words.py`, `vocab.py`, `places.py` |
 | Grammar model and its safety checks | `localdictation/core/grammar.py` |
 | First-run downloads (GPU support, grammar runtime) | `localdictation/core/downloads.py` |
-| Voice notes, saved on this computer | `localdictation/core/notes.py`, `desktop/src/pages/Notes.tsx` |
+| Voice notes, saved on this computer | `localdictation/core/notes.py`, `ui/pages/notes.py` |
 | Spotting a running game | `localdictation/core/games.py` |
 | Which app has focus, pasting, beeps | `localdictation/core/output.py` |
 | Settings file | `localdictation/config.py` |
@@ -179,6 +180,8 @@ It's built on other people's work, each under its own license:
 - [faster-whisper](https://github.com/SYSTRAN/faster-whisper) and [CTranslate2](https://github.com/OpenNMT/CTranslate2) run Whisper on Windows (MIT).
 - [MLX](https://github.com/ml-explore/mlx) and MLX Whisper run it on the Apple GPU (MIT).
 - [Ollama](https://github.com/ollama/ollama) runs the grammar model (MIT); the Qwen 2.5 model is under its own license from Alibaba.
-- The app is built with [Electron](https://www.electronjs.org) and [React](https://react.dev) (MIT); the engine uses [Qt for Python (PySide6)](https://doc.qt.io/qtforpython-6/) core, under the LGPL.
+- The app is built with [Qt for Python (PySide6)](https://doc.qt.io/qtforpython-6/), under the LGPL.
+- [PyAudioWPatch](https://github.com/s0d3s/PyAudioWPatch) records computer audio for notes on Windows (MIT).
+- The Windows setup program is made with [NSIS](https://nsis.sourceforge.io) (zlib license).
 - The Barlow typeface is by Jeremy Tribby, under the SIL Open Font License ([assets/fonts/OFL.txt](assets/fonts/OFL.txt)).
 - The Windows full download includes NVIDIA's cuBLAS and cuDNN runtime libraries, which NVIDIA allows apps to redistribute under its own license terms.

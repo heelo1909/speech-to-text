@@ -9,7 +9,7 @@ on:
         default: false
       tag:
         description: "Release to attach the .dmg to"
-        default: "v1.3.1"
+        default: "v1.4.0"
         required: false
 
 permissions:
@@ -26,48 +26,35 @@ jobs:
         with:
           python-version: "3.12"
 
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "24"
-
       - name: Build the app and .dmg
-        run: bash packaging/build_desktop_mac.sh
+        run: bash packaging/build_mac.sh
 
-      - name: Check the engine transcribes on the CPU (fallback)
+      - name: Check it transcribes on the CPU (fallback)
         run: |
-          ENGINE="$APP/Contents/Resources/engine/LocalDictationEngine"
           export LOCALDICTATION_HOME="$RUNNER_TEMP/ld-home"
           mkdir -p "$LOCALDICTATION_HOME"
           printf 'device = "cpu"\ncpu_model = "small.en"\n' > "$LOCALDICTATION_HOME/config.toml"
-          "$ENGINE" --file test.wav
+          "$APP_BIN" --file test.wav
           grep "file test" "$LOCALDICTATION_HOME/dictate.log" | tail -1 | grep -qi "quick test of local dictation"
 
       # Must pass before anything is published: the Apple GPU is how Macs get fast dictation.
-      - name: Check the engine transcribes on the Apple GPU (MLX)
+      - name: Check it transcribes on the Apple GPU (MLX)
         run: |
-          ENGINE="$APP/Contents/Resources/engine/LocalDictationEngine"
           export LOCALDICTATION_HOME="$RUNNER_TEMP/ld-home"
           printf 'device = "mlx"\ngpu_model = "large-v3-turbo"\nbeeps = false\ngrammar = false\n' > "$LOCALDICTATION_HOME/config.toml"
-          "$ENGINE" --file test.wav 2> "$RUNNER_TEMP/mlx-stderr.txt"
+          "$APP_BIN" --file test.wav 2> "$RUNNER_TEMP/mlx-stderr.txt"
           grep "file test" "$LOCALDICTATION_HOME/dictate.log" | tail -1
           grep "file test" "$LOCALDICTATION_HOME/dictate.log" | tail -1 | grep -q "on Apple GPU"
           if grep -q "unrecognized arguments" "$RUNNER_TEMP/mlx-stderr.txt"; then
             echo "A helper process failed to start"; exit 1
           fi
 
-      - name: Check the whole app starts and draws every screen
+      - name: Check the app draws every screen
         run: |
           export LOCALDICTATION_HOME="$RUNNER_TEMP/ld-home"
-          export LD_CAPTURE="$RUNNER_TEMP/screens"
-          "$APP_BIN" &
-          PID=$!
-          for i in $(seq 1 120); do
-            if [ "$(ls "$LD_CAPTURE" 2>/dev/null | wc -l)" -ge 9 ]; then break; fi
-            sleep 2
-          done
-          kill $PID 2>/dev/null || true
-          ls "$LD_CAPTURE"
-          test "$(ls "$LD_CAPTURE" | wc -l)" -ge 9
+          "$APP_BIN" --preview "$RUNNER_TEMP/screens"
+          ls "$RUNNER_TEMP/screens"
+          test "$(ls "$RUNNER_TEMP/screens" | wc -l)" -ge 20
 
       - name: Keep the screenshots and log
         if: always()
