@@ -46,6 +46,9 @@ foreach ($variant in "small", "full") {
 Set-Location $root
 
 Copy-Item "desktop\dist\small\LocalDictation-$version-windows-setup.exe" $release -Force
+# The files the installed app's updater reads; upload them to the release with the installer.
+Copy-Item "desktop\dist\small\latest.yml" $release -Force
+Copy-Item "desktop\dist\small\LocalDictation-$version-windows-setup.exe.blockmap" $release -Force
 $zip = Join-Path $release "LocalDictation-$version-windows-full-gpu.zip"
 Remove-Item $zip -ErrorAction SilentlyContinue
 Rename-Item "desktop\dist\full\win-unpacked" "Local Dictation" -ErrorAction SilentlyContinue

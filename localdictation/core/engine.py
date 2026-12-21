@@ -13,17 +13,19 @@ import time
 from PySide6.QtCore import QObject, Signal
 
 from . import downloads, games, output
+from . import system_audio
 from .audio import SAMPLE_RATE, Microphone
 from ..config import DATA
 from .grammar import OLLAMA_EXE, Cleaner, Grammar
 from .notes import Notes
 from .speech import CUDA_DIR, MODELS_DIR, Speech, cuda_dirs
-from .talkkey import HANDS_FREE_MAX, TalkKey, make_hooks
+from .talkkey import HANDS_FREE_MAX, NOTE_MAX, TalkKey, make_hooks
 from .words import WordFixer
 
 log = logging.getLogger("dictate")
 
 PREVIEW_EVERY = 0.7          # seconds between live previews while you talk
+PREVIEW_TAIL = 30            # the preview only re-reads the last 30 s, so long notes stay cheap
 GAME_CHECK_EVERY = 3         # seconds between checks for a running game
 
 
@@ -42,12 +44,15 @@ class Engine(QObject):
 
     def __init__(self, cfg, make_cleaner=Cleaner, microphone=None, speech=None,
                  paste=output.paste_text, focused_app=output.foreground_app,
-                 find_game=games.running_game):
+                 find_game=games.running_game, computer_audio=None):
         super().__init__()
         self.cfg = dict(cfg)
         self.words = WordFixer(self.cfg)
         self.speech = speech or Speech()
-        self.mic = microphone or Microphone(self.levelChanged.emit)
+        self.mic = microphone or Microphone(self._on_mic_level)
+        self.computer = computer_audio or system_audio.SystemAudio(self._on_computer_level)
+        self.computer_on = False             # recording the computer's audio for this note
+        self._computer_level = 0.0
         self.grammar = Grammar(self.grammarStatus.emit, make_cleaner)
         self.key = TalkKey(self._start_recording, self._finish_recording, self._cancel_recording)
         self.hooks = make_hooks(self.key)
@@ -159,7 +164,7 @@ class Engine(QObject):
 
     def shutdown(self):
         if self.mic.recording:
-            self.mic.stop()
+            self._stop_audio()
         self.grammar.shutdown()
         self.hooks.release_all()
 
@@ -196,13 +201,20 @@ class Engine(QObject):
             return False
         self.session += 1
         self.note_recording = self.key.note
+        self.computer_on = False
+        self._computer_level = 0.0
+        if self.note_recording and self.cfg["note_computer_audio"]:
+            self.computer_on = self.computer.start(time.monotonic())
         self._beep(880)
         if hands_free:
             self.hooks.watch_escape(True)
             threading.Thread(target=self._hands_free_limit, args=(self.session,),
                              daemon=True, name="hands-free-limit").start()
-        mode = "Hands-free" if hands_free else "Listening"
-        self._set_state("listening", f"{mode} · note" if self.note_recording else mode)
+        if self.note_recording:
+            what = "computer + mic" if self.computer_on else "mic only"
+            self._set_state("listening", f"Note · {what}")
+        else:
+            self._set_state("listening", "Hands-free" if hands_free else "Listening")
         if self.cfg["live_preview"]:
             threading.Thread(target=self._preview_loop, args=(self.session,),
                              daemon=True, name="preview").start()
@@ -210,7 +222,7 @@ class Engine(QObject):
 
     def _finish_recording(self, was_tap):
         self.hooks.watch_escape(False)
-        audio = self.mic.stop()
+        audio = self._stop_audio()
         self._beep(520)
         if was_tap or len(audio) / SAMPLE_RATE < self.cfg["min_seconds"]:
             self._ready()                               # a tap, or nothing said
@@ -220,13 +232,36 @@ class Engine(QObject):
 
     def _cancel_recording(self):
         self.hooks.watch_escape(False)
-        self.mic.stop()
+        self._stop_audio()
         self._beep(330)
-        log.info("Hands-free dictation thrown away")
+        log.info("Recording thrown away")
         self._ready()
 
+    def _stop_audio(self):
+        """Stop the mic (and the computer audio, for a note) and return the recording."""
+        audio = self.mic.stop()
+        if self.computer_on:
+            self.computer_on = False
+            audio = system_audio.mix(audio, self.computer.stop(len(audio)))
+        return audio
+
+    def _audio_so_far(self):
+        audio = self.mic.so_far()[-SAMPLE_RATE * PREVIEW_TAIL:]
+        if self.computer_on:
+            full = len(self.mic.so_far())
+            system = self.computer.so_far(full)
+            if system is not None:
+                audio = system_audio.mix(audio, system[-len(audio):] if len(audio) else system[:0])
+        return audio
+
+    def _on_mic_level(self, level):
+        self.levelChanged.emit(max(level, self._computer_level) if self.computer_on else level)
+
+    def _on_computer_level(self, level):
+        self._computer_level = level
+
     def _hands_free_limit(self, session):
-        deadline = time.monotonic() + HANDS_FREE_MAX
+        deadline = time.monotonic() + (NOTE_MAX if self.note_recording else HANDS_FREE_MAX)
         while time.monotonic() < deadline:
             time.sleep(1)
             if not (self.key.hands_free and self.session == session):
@@ -240,9 +275,10 @@ class Engine(QObject):
             time.sleep(PREVIEW_EVERY)
             if not self.mic.recording or self.session != session:
                 return
-            audio = self.mic.so_far()
-            if len(audio) < SAMPLE_RATE * 0.6 or len(audio) == done_len:
+            total = len(self.mic.so_far())
+            if total < SAMPLE_RATE * 0.6 or total == done_len:
                 continue
+            audio = self._audio_so_far()
             try:
                 text = self.speech.transcribe(audio, self.cfg, self.words.hotwords, quick=True)
             except Exception:  # noqa: BLE001
@@ -250,7 +286,7 @@ class Engine(QObject):
                 return
             if text is None:                            # a final transcription is running
                 continue
-            done_len = len(audio)
+            done_len = total
             if text and self.mic.recording and self.session == session:
                 self.partialText.emit(self.words.fix(text))
 

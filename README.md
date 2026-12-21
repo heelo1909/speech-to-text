@@ -49,7 +49,8 @@ The first launch downloads the speech model (about 1.6 GB). After that, it works
 - **Grammar cleanup (optional).** A small local AI model fixes punctuation and capitals, drops the "um"s, and keeps only your correction when you say "at 3, no wait, 4". It leaves your slang alone, and writes casually in Discord but in full sentences in Word.
 - **Names spelled right.** Over 100 brand and game names and 600 countries, capitals and cities, plus your own word list for friends' names, your town, or anything it mishears.
 - **Game mode.** While VALORANT, Roblox or Minecraft is running, the grammar model steps aside to free about 2 GB of graphics memory, and comes back when you close the game.
-- **Voice notes.** Hold Shift with your hotkey and what you say goes into a note instead of being typed. The Notes tab keeps them (saved on your computer, still there tomorrow) with search, editing, and a one-click tidy-up by the grammar model.
+- **Voice notes.** Press Shift with your hotkey to start a note and the hotkey again to stop. On Windows it records what's playing on your computer too (a call, a video, a lecture), so it works as a note taker; you can switch that off. The Notes tab keeps them (saved on your computer, still there tomorrow) with search, editing, and a one-click tidy-up by the grammar model. Ask people before you record them.
+- **Updates itself.** The installed Windows app downloads new versions in the background and installs them when you restart it. Mac and the full GPU zip tell you when there's a new version.
 - **History.** Everything you dictated this session, with a copy button and how long each one took. It's kept in memory only, never written to disk.
 
 <div align="center">
@@ -81,7 +82,7 @@ need them, and its history is cleared when you quit.
 |---|---|
 | Dictate | Hold the hotkey, talk, let go |
 | Dictate something long | Double-tap the hotkey, talk, tap it again |
-| Take a note instead | Hold **Shift** with the hotkey; it lands in the **Notes** tab |
+| Take a note | Press **Shift** + the hotkey to start, the hotkey again to stop; it lands in the **Notes** tab |
 | Open the window | Click the microphone icon in the tray (Windows) or menu bar (Mac) |
 | Keep it running | Close the window; it stays in the tray or menu bar |
 | Start it automatically | Settings → **Start with Windows** (or at login on a Mac) |

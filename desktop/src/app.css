@@ -134,3 +134,10 @@ kbd {
   font-family: var(--sans); font-size: 13px; padding: 1px 7px; border-radius: 5px;
   border: 1px solid var(--field-edge); background: var(--panel); color: var(--text);
 }
+
+/* ---- updates (Settings) */
+.updates { display: flex; flex-direction: column; gap: 8px; margin-bottom: 6px; }
+.updates-line { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+.update-bar { height: 6px; border-radius: 3px; background: var(--rule); overflow: hidden; max-width: 420px; }
+.update-bar span { display: block; height: 100%; background: var(--cyan); transition: width 0.3s; }
+.updates-actions { display: flex; gap: 10px; }

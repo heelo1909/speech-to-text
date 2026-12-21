@@ -25,7 +25,7 @@ if MAC:
                       + collect_submodules("tiktoken_ext") + collect_submodules("pynput")
                       + ["AppKit", "Quartz", "hf_xet"])
 else:
-    hiddenimports += ["keyboard"]
+    hiddenimports += ["keyboard", "pyaudiowpatch"]
     # The "full" variant's CUDA libraries are copied into _internal/cuda by the build script
     # after this runs. Listing them here would make PyInstaller also copy their dependencies
     # into _internal itself: about 820 MB of duplicates.

@@ -1,4 +1,5 @@
 """The talk key: hold to talk, double-tap for hands-free, Esc to throw a recording away.
+Shift + the key starts a note, which keeps recording until the key is pressed again.
 
 TalkKey is the whole decision tree for one key, with no keyboard library or microphone in it,
 so it can be tested by calling down() and up() with a fake clock. KeyboardHooks is the thin
@@ -14,6 +15,7 @@ log = logging.getLogger("dictate")
 
 DOUBLE_TAP = 0.45            # a second press this soon after a tap starts hands-free
 HANDS_FREE_MAX = 300         # hands-free finishes by itself after 5 minutes
+NOTE_MAX = 3 * 60 * 60       # a note (a call, a lecture) can run up to 3 hours
 TOGGLE_KEYS = {"caps lock", "scroll lock", "num lock"}
 
 
@@ -52,7 +54,8 @@ class TalkKey:
                 return
             if self.recording or self.blocked():
                 return
-            double = self.hands_free_enabled and now - self._last_tap < DOUBLE_TAP
+            # A note is a toggle: Shift + key starts it, the key again ends it.
+            double = note or (self.hands_free_enabled and now - self._last_tap < DOUBLE_TAP)
             self._last_tap = -1.0
             self._pressed_at = now
             self.note = note
@@ -76,7 +79,7 @@ class TalkKey:
                 self._stop(finish=True, was_tap=tap)
 
     def escape(self):
-        """Throw away a hands-free recording."""
+        """Throw away a hands-free recording or a note in progress."""
         with self._lock:
             if self.recording and self.hands_free:
                 self._stop(finish=False, was_tap=False)
@@ -85,7 +88,7 @@ class TalkKey:
         """Hands-free ran too long: finish it as if the key were tapped."""
         with self._lock:
             if self.recording and self.hands_free:
-                log.info("Hands-free reached %d s; finishing", HANDS_FREE_MAX)
+                log.info("Hands-free reached its time limit; finishing")
                 self._stop(finish=True, was_tap=False)
 
     def _stop(self, finish, was_tap):

@@ -128,7 +128,8 @@ export function NotesPage({ view, keyName }: { view: View; keyName: string }) {
   return (
     <div className="page form-page">
       <SceneCard seed={53} options={{ horizon: 0.55, grid: false }} className="banner">
-        <p className="banner-lead">Hold {shiftKey} + {keyName} to dictate a note. Notes stay on this computer.</p>
+        <p className="banner-lead">Press {shiftKey} + {keyName} to start a note, and {keyName} again to stop.
+          {view.cfg?.note_computer_audio && !navigator.userAgent.includes("Mac") ? " It records your mic and what's playing on this computer." : ""} Notes stay on this computer.</p>
       </SceneCard>
       <div className="notes-bar">
         <input type="text" className="notes-search" placeholder="Search notes" aria-label="Search notes"

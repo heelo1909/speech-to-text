@@ -50,11 +50,13 @@ export function DictationPage({ view, keyName, clearHistory }: { view: View; key
     transcript = "Getting ready…";
     caption = detail || "Loading the speech model. This takes a few seconds.";
   } else if (listening) {
-    const note = detail.endsWith("· note"), free = detail.startsWith("Hands-free");
+    const note = detail.startsWith("Note"), free = note || detail.startsWith("Hands-free");
     transcript = view.partial || (note ? "Taking a note…" : free ? "Listening hands-free…" : "Listening…");
     hint = !view.partial;
-    caption = (free ? `Tap ${keyName} when you're done, or press Esc to throw it away.`
-                    : `Let go of ${keyName} when you're done.`) + (note ? " It goes to Notes, not into an app." : "");
+    caption = (free ? `Press ${keyName} when you're done, or Esc to throw it away.`
+                    : `Let go of ${keyName} when you're done.`)
+      + (note ? (detail.includes("computer") ? " Recording your mic and this computer's audio into Notes."
+                                              : " Recording your mic into Notes.") : "");
   } else if (state === "transcribing") {
     transcript = view.partial || "Finishing up…";
     hint = !view.partial;

@@ -1,3 +1,3 @@
 """Local Dictation: hold a key, talk, and your words get typed where your cursor is."""
 
-__version__ = "1.2.0"
+__version__ = "1.3.1"

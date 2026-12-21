@@ -17,6 +17,8 @@ module.exports = {
     { from: "../assets", to: "assets", filter: ["app.png", "app.ico", "tray/**"] },
   ],
   asar: true,
+  // Where updates come from: the installed Windows app reads latest.yml from GitHub Releases.
+  publish: [{ provider: "github", owner: "heelo1909", repo: "speech-to-text" }],
   win: {
     icon: "../assets/app.ico",
     target: variant === "full" ? ["dir"] : ["nsis"],

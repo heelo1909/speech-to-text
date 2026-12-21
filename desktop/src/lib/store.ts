@@ -23,6 +23,7 @@ const EMPTY: View = {
   hello: null, cfg: null, state: { state: "loading", detail: "Starting the speech engine" },
   grammar: { state: "off", words: "Off" }, game: "", history: [], startup: false,
   partial: "", tried: null, saveError: "", savedAt: 0, notes: [], noteProblem: null,
+  update: { state: "idle", current: "" },
 };
 
 type Action = { kind: "snapshot"; snap: Snapshot } | { kind: "msg"; msg: EngineMessage } | { kind: "clear" };
@@ -34,6 +35,7 @@ function reduce(v: View, a: Action): View {
   switch (m.type) {
     case "hello": return { ...v, hello: m, cfg: m.cfg, notes: m.notes ?? v.notes };
     case "notes": return { ...v, notes: m.notes };
+    case "update": { const { type: _t, ...status } = m; return { ...v, update: status }; }
     case "noteProblem": return { ...v, noteProblem: { words: m.words, at: Date.now() } };
     case "state": return { ...v, state: { state: m.state, detail: m.detail },
                            partial: m.state === "listening" ? "" : v.partial };

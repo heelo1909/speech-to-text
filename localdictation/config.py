@@ -48,10 +48,12 @@ DEFAULTS = {
     "min_seconds": 0.3,
     "trailing_space": True,
     "hands_free": True,
+    "note_computer_audio": True,
     "noise_reduction": "off",
     "game_mode": True,
     "game_pause_dictation": False,
     "extra_games": [],
+    "check_updates": True,
     "grammar": True,
     "grammar_model": "qwen2.5:3b",
     "keep_slang": True,
@@ -75,10 +77,23 @@ def pretty_key(name):
 
 
 def load():
+    """Saved settings over the defaults. Never fails: a settings file some editor saved with
+    a byte-order mark still loads, and one that can't be read at all is set aside as
+    config.broken.toml (so nothing is lost) and the defaults are used."""
     cfg = dict(DEFAULTS)
-    if CONFIG_PATH.exists():
-        with open(CONFIG_PATH, "rb") as f:
-            cfg.update(tomllib.load(f))
+    if not CONFIG_PATH.exists():
+        return cfg
+    try:
+        cfg.update(tomllib.loads(CONFIG_PATH.read_text(encoding="utf-8-sig")))
+    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError) as e:
+        import logging
+        broken = CONFIG_PATH.with_name("config.broken.toml")
+        logging.getLogger("dictate").error("Settings file couldn't be read (%s); kept it as %s and "
+                                           "started with default settings", e, broken.name)
+        try:
+            CONFIG_PATH.replace(broken)
+        except OSError:
+            pass
     return cfg
 
 
@@ -114,6 +129,10 @@ trailing_space = {trailing_space}
 # Double-tap the hotkey to keep listening without holding it; tap once more to finish.
 hands_free = {hands_free}
 
+# Shift + hotkey starts a note; press the hotkey again to stop it. Notes also record what's
+# playing on this computer (a call, a video, a lecture), on Windows. Off: notes use the mic only.
+note_computer_audio = {note_computer_audio}
+
 # Clean up background noise before Whisper hears it: "off", "light" or "strong".
 noise_reduction = {noise_reduction}
 
@@ -124,6 +143,9 @@ game_mode = {game_mode}
 game_pause_dictation = {game_pause_dictation}
 # More games, by program name, e.g. "FortniteClient-Win64-Shipping.exe".
 extra_games = {extra_games}
+
+# Look for new versions on GitHub Releases (when installed: download and install them).
+check_updates = {check_updates}
 
 # Cleanup (the app's Cleanup tab). A small local AI model fixes grammar, punctuation and
 # filler words. It uses about 2 GB of graphics memory while on.
@@ -168,10 +190,12 @@ def save(cfg):
         min_seconds=repr(float(cfg["min_seconds"])),
         trailing_space=_bool(cfg["trailing_space"]),
         hands_free=_bool(cfg["hands_free"]),
+        note_computer_audio=_bool(cfg["note_computer_audio"]),
         noise_reduction=_str(cfg["noise_reduction"]),
         game_mode=_bool(cfg["game_mode"]),
         game_pause_dictation=_bool(cfg["game_pause_dictation"]),
         extra_games="[" + ", ".join(_str(g) for g in cfg["extra_games"]) + "]",
+        check_updates=_bool(cfg["check_updates"]),
         grammar=_bool(cfg["grammar"]),
         grammar_model=_str(cfg["grammar_model"]),
         keep_slang=_bool(cfg["keep_slang"]),

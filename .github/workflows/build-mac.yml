@@ -9,7 +9,7 @@ on:
         default: false
       tag:
         description: "Release to attach the .dmg to"
-        default: "v1.2.0"
+        default: "v1.3.1"
         required: false
 
 permissions:

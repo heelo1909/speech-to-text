@@ -47,6 +47,37 @@ function Select({ value, options, onChange, label }:
   );
 }
 
+function UpdatesPanel({ view }: { view: View }) {
+  const u = view.update;
+  const version = u.current || view.hello?.version || "";
+  const words = u.words || (u.state === "idle" ? "Not checked yet." : "");
+  return (
+    <div className="updates">
+      <div className="updates-line">
+        <span className="field-label">Version {version}</span>
+        <span className={u.state === "error" ? "error-text" : "muted"} role="status">{words}</span>
+      </div>
+      {u.state === "downloading" && (
+        <div className="update-bar" role="progressbar" aria-valuenow={u.percent ?? 0} aria-valuemin={0} aria-valuemax={100}>
+          <span style={{ width: `${u.percent ?? 0}%` }} />
+        </div>
+      )}
+      <div className="updates-actions">
+        {u.state === "ready" ? (
+          <button className="btn primary" onClick={() => ld().installUpdate()}>Restart to update to {u.version}</button>
+        ) : u.state === "manual" ? (
+          <button className="btn primary" onClick={() => ld().openDownloads()}>Download version {u.version}</button>
+        ) : u.state !== "dev" ? (
+          <button className="btn" disabled={u.state === "checking" || u.state === "downloading"}
+                  onClick={() => ld().checkForUpdates()}>
+            {u.state === "checking" ? "Checking…" : "Check for updates"}
+          </button>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
 export function SettingsPage({ view }: { view: View }) {
   const saved = view.cfg!;
   const hello = view.hello!;
@@ -109,6 +140,9 @@ export function SettingsPage({ view }: { view: View }) {
             help="A small box at the bottom of the screen shows it's listening." />
           <SwitchRow title="Show words as you speak" checked={c.live_preview} onChange={(on) => set({ live_preview: on })}
             help="Updates about once a second while you talk. Uses a little more GPU." />
+          <SwitchRow title="Notes record computer audio" checked={c.note_computer_audio} onChange={(on) => set({ note_computer_audio: on })}
+            help={navigator.userAgent.includes("Mac") ? "Not available on Mac yet: notes use the microphone only."
+                  : "Shift + hotkey starts a note. Besides your mic, it records what's playing on this computer, like a call or a video, only while the note is on."} />
           <SwitchRow title="Beeps" checked={c.beeps} onChange={(on) => set({ beeps: on })}
             help="A short tone when it starts and stops listening." />
 
@@ -133,6 +167,12 @@ export function SettingsPage({ view }: { view: View }) {
           <Field label="Corrections" help={FIXES_HELP} error={fixError}>
             <textarea rows={4} value={draft.fixes} onChange={(e) => { setDraft({ ...draft, fixes: e.target.value }); setStatus(""); }} />
           </Field>
+
+          <h2 className="section">Updates</h2>
+          <UpdatesPanel view={view} />
+          <SwitchRow title="Check for updates automatically" checked={c.check_updates !== false}
+            onChange={(on) => set({ check_updates: on })}
+            help="Looks for new versions on GitHub when the app starts and every few hours. Nothing about you is sent." />
 
           <h2 className="section">Startup</h2>
           <SwitchRow title={hello.isMac ? "Open at login" : "Start with Windows"} checked={view.startup}

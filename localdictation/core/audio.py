@@ -37,6 +37,16 @@ def open_input_stream(name, callback):
     return sd.InputStream(**kwargs)
 
 
+def refresh_devices():
+    """Make PortAudio list the audio devices again (after one was plugged in or reconnected)."""
+    import sounddevice as sd
+    try:
+        sd._terminate()
+        sd._initialize()
+    except Exception:  # noqa: BLE001 - keep going with the old list
+        log.exception("Couldn't refresh the audio device list")
+
+
 def level_of(block):
     """Loudness of an audio block as 0..1 on a decibel scale (-55 dB .. -10 dB)."""
     rms = float(np.sqrt(np.mean(block * block))) + 1e-9
@@ -55,13 +65,39 @@ class Microphone:
         self._lock = threading.Lock()
 
     def start(self, name=""):
-        """Begin recording from the named microphone (or the Windows default).
-        Raises if the microphone can't be opened."""
+        """Begin recording from the named microphone (or the system default).
+
+        If it won't open, the device list is refreshed and it tries again: Windows numbers
+        audio devices once per program, so a headset that reconnected after the app started
+        can leave the app pointing at an entry that no longer works. If the named microphone
+        still won't open, it falls back to the system default. Raises only if nothing opens."""
         with self._lock:
             self._frames = []
-            self._stream = self.open_stream(name, self._on_audio)
-            self._stream.start()
+            try:
+                self._stream = self._open(name)
+            except Exception as first:  # noqa: BLE001
+                log.warning("Microphone didn't open (%s); refreshing the device list", first)
+                refresh_devices()
+                try:
+                    self._stream = self._open(name)
+                except Exception:
+                    if not name:
+                        raise
+                    log.warning("%r still won't open; using the system default microphone", name)
+                    self._stream = self._open("")
             self.recording = True
+
+    def _open(self, name):
+        stream = self.open_stream(name, self._on_audio)
+        try:
+            stream.start()
+        except Exception:
+            try:
+                stream.close()
+            except Exception:  # noqa: BLE001
+                pass
+            raise
+        return stream
 
     def stop(self):
         """Stop and return everything recorded, as 16 kHz mono float32."""

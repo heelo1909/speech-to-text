@@ -6,6 +6,7 @@ const { app, BrowserWindow, Tray, Menu, ipcMain, screen, nativeImage, clipboard,
 const path = require("path");
 const os = require("os");
 const { Engine } = require("./engine.cjs");
+const { Updater } = require("./updater.cjs");
 const CAPTURE = process.env.LD_CAPTURE || "";        // test screenshots (see capture.cjs)
 let captured = false;
 
@@ -20,6 +21,7 @@ let mainWin = null;
 let talkWin = null;
 let tray = null;
 let engine = null;
+let updater = null;
 let quitting = false;
 let talkMode = "hidden";
 
@@ -27,7 +29,12 @@ let talkMode = "hidden";
 const snap = {
   hello: null, cfg: null, state: { state: "loading", detail: "Starting the speech engine" },
   grammar: { state: "off", words: "Off" }, game: "", history: [], startup: false, notes: [],
+  update: { state: "idle", current: app.getVersion() },
 };
+
+// Tests run a second copy next to yours: give it its own profile so the one-copy-at-a-time
+// rule below doesn't hand it straight over to the running app.
+if (process.env.LD_USER_DATA) app.setPath("userData", process.env.LD_USER_DATA);
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();
@@ -43,9 +50,22 @@ function start() {
   createTray();
   if (!START_HIDDEN) showMain();
 
+  updater = new Updater(app, (status) => {
+    snap.update = status;
+    if (process.env.LD_UPDATE_LOG) {                        // update test: report and stop at "ready"
+      require("fs").appendFileSync(process.env.LD_UPDATE_LOG, JSON.stringify(status) + "\n");
+      if (status.state === "ready" && process.env.LD_UPDATE_TEST_QUIT) setTimeout(() => app.exit(0), 500);
+    }
+    mainWin?.webContents.send("engine", { type: "update", ...status });
+    updateTray();
+  });
+
   engine = new Engine(app);
   engine.on("message", onEngine);
   engine.start();
+  // Updates normally start once the engine reports the settings (which say whether to check).
+  // If the engine never does (it's broken), check anyway: the fix may be the next version.
+  setTimeout(() => { if (snap.update.state === "idle") updater.start(true); }, 30 * 1000);
 }
 
 // ---------------------------------------------------------------- engine events
@@ -56,11 +76,14 @@ function onEngine(msg) {
       snap.hello = msg;
       snap.cfg = msg.cfg;
       snap.notes = msg.notes || [];
+      if (snap.update.state === "idle") updater?.start(msg.cfg.check_updates !== false);
+      else updater?.setEnabled(msg.cfg.check_updates !== false);   // already started by the fallback
       break;
     case "notes":
       snap.notes = msg.notes;
       break;
     case "saved":
+      if (msg.cfg.check_updates !== snap.cfg?.check_updates) updater?.setEnabled(msg.cfg.check_updates !== false);
       snap.cfg = msg.cfg;
       if (!snap.cfg.show_talk_box) talk({ type: "dismiss" });
       break;
@@ -95,9 +118,10 @@ function onState(state, detail) {
   if (!snap.cfg?.show_talk_box) return;
   if (state === "listening") {
     const key = snap.hello?.keyNames?.[snap.cfg.hotkey] || snap.cfg.hotkey;
-    const note = detail.endsWith("· note");
-    const hint = detail.startsWith("Hands-free") ? `Hands-free · tap ${key}` : "Listening";
-    showTalk({ type: "begin", hint: note ? `Note · ${hint.toLowerCase()}` : hint, note });
+    const note = detail.startsWith("Note");
+    const hint = note ? `${detail} · tap ${key}`
+               : detail.startsWith("Hands-free") ? `Hands-free · tap ${key}` : "Listening";
+    showTalk({ type: "begin", hint, note });
   } else if (state === "transcribing") {
     talk({ type: "transcribing" });
   } else if (state === "ready" && (talkMode === "listening" || talkMode === "transcribing")) {
@@ -202,8 +226,11 @@ function updateTray() {
   tray.setImage(trayImage(state));
   const words = { loading: "loading", listening: "listening", transcribing: "transcribing", error: "needs attention" };
   tray.setToolTip(`Local Dictation: ${state === "ready" ? detail : words[state] || state}`);
+  const update = snap.update || {};
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: "Open Local Dictation", click: showMain },
+    ...(update.state === "ready" ? [{ label: `Restart to update to ${update.version}`, click: () => installUpdate() }] : []),
+    ...(update.state === "manual" ? [{ label: `Download version ${update.version}`, click: () => updater.openPage() }] : []),
     { label: IS_MAC ? "Open at login" : "Start with Windows", type: "checkbox", checked: snap.startup,
       click: (item) => setStartup(item.checked) },
     { type: "separator" },
@@ -224,6 +251,9 @@ function setStartup(on) {
 // --------------------------------------------------------------------- IPC
 
 ipcMain.handle("snapshot", () => snap);
+ipcMain.on("update-check", () => updater?.check(true));
+ipcMain.on("update-install", () => installUpdate());
+ipcMain.on("update-open", () => updater?.openPage());
 ipcMain.handle("set-startup", (_e, on) => setStartup(Boolean(on)));
 ipcMain.on("engine-cmd", (_e, message) => engine?.send(message));
 ipcMain.on("clear-history", () => { snap.history = []; });
@@ -277,7 +307,17 @@ async function quit() {
   quitting = true;
   await engine?.stop();
   tray?.destroy();
+  if (updater?.ready) { updater.installOnQuit(); return; }    // a downloaded update installs now
   app.exit(0);
+}
+
+// Restart into the downloaded update: stop the engine first, so the installer can replace it.
+async function installUpdate() {
+  if (!updater?.ready || quitting) return;
+  quitting = true;
+  await engine?.stop();
+  tray?.destroy();
+  updater.install();
 }
 
 app.on("before-quit", (e) => {

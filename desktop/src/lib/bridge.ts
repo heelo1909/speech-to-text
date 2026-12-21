@@ -16,10 +16,12 @@ export interface Settings {
   min_seconds: number;
   trailing_space: boolean;
   hands_free: boolean;
+  note_computer_audio: boolean;
   noise_reduction: string;
   game_mode: boolean;
   game_pause_dictation: boolean;
   extra_games: string[];
+  check_updates: boolean;
   grammar: boolean;
   grammar_model: string;
   keep_slang: boolean;
@@ -50,6 +52,14 @@ export interface Entry {
   time: number;
 }
 
+export interface UpdateStatus {
+  state: "idle" | "dev" | "checking" | "none" | "downloading" | "ready" | "manual" | "error";
+  current: string;
+  version?: string;
+  percent?: number;
+  words?: string;
+}
+
 export interface Hello {
   version: string;
   platform: string;
@@ -69,6 +79,7 @@ export interface Snapshot {
   history: Entry[];
   startup: boolean;
   notes: Note[];
+  update: UpdateStatus;
 }
 
 export type EngineMessage =
@@ -84,7 +95,8 @@ export type EngineMessage =
   | { type: "error"; message: string; about?: string }
   | { type: "startup"; on: boolean }
   | { type: "notes"; notes: Note[] }
-  | { type: "noteProblem"; words: string };
+  | { type: "noteProblem"; words: string }
+  | ({ type: "update" } & UpdateStatus);
 
 export type TalkMessage =
   | { type: "begin"; hint: string; note?: boolean }
@@ -106,6 +118,9 @@ interface Bridge {
   noteDelete(id: string): void;
   noteTidy(id: string): void;
   setStartup(on: boolean): Promise<boolean>;
+  checkForUpdates(): void;
+  installUpdate(): void;
+  openDownloads(): void;
   clearHistory(): void;
   copy(text: string): void;
   openLog(): void;
