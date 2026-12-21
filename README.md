@@ -71,17 +71,28 @@ python dictate.py --selftest       load the model, show the talk box, check it d
 
 ## How it's built
 
+The code is in two halves: `core` works with no screen at all, and `ui` is everything you see.
+`app.py` connects them.
+
 | Part | File |
 |---|---|
-| Hotkey, microphone, Whisper, pasting | `localdictation/engine.py` |
-| Grammar pass and its safety checks | `localdictation/cleanup.py` |
-| Brand and game names | `localdictation/vocab.py` |
-| Talk box overlay | `localdictation/overlay.py` |
-| App window, Cleanup and Settings tabs | `localdictation/window.py` |
-| Geometric background art | `localdictation/backdrop.py` |
-| Colours, type, stylesheet | `localdictation/theme.py` (see [DESIGN.md](DESIGN.md)) |
+| Decides what happens when (connects the parts below) | `localdictation/core/engine.py` |
+| Hold to talk, double-tap hands-free, Esc | `localdictation/core/talkkey.py` |
+| Microphone and loudness | `localdictation/core/audio.py` |
+| Whisper on the GPU or CPU | `localdictation/core/speech.py` |
+| Noise reduction | `localdictation/core/denoise.py` |
+| Brand, place and your own word fixes | `localdictation/core/words.py`, `vocab.py`, `places.py` |
+| Grammar model: running it and its safety checks | `localdictation/core/grammar.py` |
+| Spotting a running game | `localdictation/core/games.py` |
+| Which app has focus, and pasting into it | `localdictation/core/output.py` |
+| How the app draws your voice | `localdictation/ui/recorder.py` |
+| Talk box | `localdictation/ui/talkbox.py` |
+| Main window and its tabs | `localdictation/ui/window.py`, `ui/pages/` |
+| Horizon scene and background | `localdictation/ui/scene.py`, `ui/backdrop.py` |
+| Colours, type, stylesheet | `localdictation/ui/theme.py` (see [DESIGN.md](DESIGN.md)) |
+| Tray icon | `localdictation/ui/tray.py` |
+| Screenshots of every screen (`--preview`) | `localdictation/ui/previews.py` |
 | Settings file and start with Windows | `localdictation/config.py` |
-| Tray icon and wiring | `localdictation/app.py` |
 
 Speech recognition uses [faster-whisper](https://github.com/SYSTRAN/faster-whisper) with
 the `large-v3-turbo` model. The UI is [PySide6](https://doc.qt.io/qtforpython-6/) (Qt).

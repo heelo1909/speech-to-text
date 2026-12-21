@@ -14,12 +14,13 @@ import logging
 import os
 import re
 import subprocess
+import threading
 import time
 import urllib.error
 import urllib.request
 from ctypes import wintypes
 
-from .config import ROOT
+from ..config import ROOT
 
 log = logging.getLogger("dictate")
 
@@ -293,3 +294,86 @@ class Cleaner:
             log.info("Grammar pass rejected a reply that changed too much")
             return text, False
         return cleaned, cleaned != text
+
+
+class Grammar:
+    """Keeps the grammar model running exactly when it's wanted.
+
+    Call update() whenever the settings or the running game change; it works out on a
+    background thread whether to start, keep, swap or stop the model, and reports each
+    step through on_status(state, words). States: off, paused, starting, ready, error, missing.
+    """
+
+    def __init__(self, on_status, make_cleaner=Cleaner):
+        self.on_status = on_status
+        self.make_cleaner = make_cleaner
+        self.cleaner = None
+        self.state = ("off", "Off")
+        self._want = (False, "", "")              # (enabled, model, game)
+        self._lock = threading.Lock()
+
+    @property
+    def ready(self):
+        return self.cleaner is not None and self.cleaner.ready
+
+    def update(self, enabled, model, game=""):
+        self._want = (bool(enabled), model, game or "")
+        threading.Thread(target=self._settle, daemon=True, name="grammar").start()
+
+    def update_now(self, enabled, model, game=""):
+        """The same as update(), but waits (tests and shutdown)."""
+        self._want = (bool(enabled), model, game or "")
+        self._settle()
+
+    def clean(self, text, app="", **options):
+        """(text, changed). Untouched text if the model isn't ready."""
+        cleaner = self.cleaner
+        if cleaner is None or not cleaner.ready:
+            return text, False
+        return cleaner.clean(text, app, **options)
+
+    def shutdown(self):
+        with self._lock:
+            if self.cleaner is not None:
+                self.cleaner.stop()
+
+    def _say(self, state, words):
+        self.state = (state, words)
+        self.on_status(state, words)
+
+    def _settle(self):
+        with self._lock:
+            while True:
+                want = self._want
+                self._apply(*want)
+                if want == self._want:          # nothing changed while we worked
+                    return
+
+    def _apply(self, enabled, model, game):
+        if not enabled or game:
+            if self.cleaner is not None and (self.cleaner.ready or self.cleaner.proc is not None):
+                self.cleaner.stop()             # frees about 2 GB of graphics memory
+            if enabled:
+                self._say("paused", f"Paused while {game} is running")
+            else:
+                self._say("off", "Off")
+            return
+        if not self.make_cleaner.installed():
+            self._say("missing", "The grammar model isn't set up. Run setup.bat to add it.")
+            return
+        if self.cleaner is not None and self.cleaner.model != model:
+            self.cleaner.stop()
+            self.cleaner = None
+        if self.cleaner is None:
+            self.cleaner = self.make_cleaner(model)
+        if self.cleaner.ready:
+            self._say("ready", f"Ready, using {model}")
+            return
+        self._say("starting", "Starting the grammar model")
+        try:
+            self.cleaner.start(progress=lambda words: self._say("starting", words))
+        except Exception as e:  # noqa: BLE001
+            log.exception("Grammar model failed to start")
+            self._say("error", f"The grammar model didn't start: {e}")
+            return
+        self._say("ready", f"Ready, using {model}")

@@ -37,7 +37,7 @@ def load_wav(path):
     """Read a 16-bit PCM WAV as mono float32 at 16 kHz."""
     import wave
     import numpy as np
-    from localdictation.engine import SAMPLE_RATE
+    from localdictation.core.audio import SAMPLE_RATE
 
     with wave.open(path, "rb") as w:
         rate, channels = w.getframerate(), w.getnchannels()
@@ -64,14 +64,15 @@ def main():
     setup_logging(console=args.console or args.file or args.selftest or args.preview)
 
     if args.preview:
-        from localdictation.app import render_previews
+        from localdictation.ui.previews import render_previews
         return render_previews(args.preview)
 
     if args.file:
         from localdictation import config
-        from localdictation.engine import SAMPLE_RATE, Engine
+        from localdictation.core.audio import SAMPLE_RATE
+        from localdictation.core.engine import Engine
         engine = Engine(config.load())
-        engine.load_blocking()
+        engine.speech.load(engine.cfg)
         audio = load_wav(args.file)
         t = time.perf_counter()
         text = engine.transcribe(audio)

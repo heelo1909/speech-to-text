@@ -1,4 +1,4 @@
-# Local Dictation: design notes
+﻿# Local Dictation: design notes
 
 Written while building the UI with the `frontend-design` and `ui-ux-pro-max` skills
 (in `D:\Projects\.claude\skills`). Read this before changing the look.
@@ -42,26 +42,48 @@ everything; Barlow Semi Condensed for the title and section headings. Scale in p
 - **The talk box never takes focus or clicks** (Qt flags plus WS_EX_NOACTIVATE/TRANSPARENT).
   `--selftest` checks this.
 
-## Talk box: frosted glass (our own take)
+## The chart recorder: how this app draws your voice (`ui/recorder.py`)
 
-- 300×40 px (it was 440×56) so it covers less of the screen; 14px text, a 4-cell meter, and a 4px lamp.
-- Windows acrylic blur behind it (`SetWindowCompositionAttribute`), corners rounded by DWM.
-- On top: slate tint at 70% (86% if Windows gives no blur), a white sheen fading down from the
-  top edge, a 1px rim brighter at the top, and a soft dark shadow under the text.
-- Why 70%: at 42% the light text dropped to about 3:1 over a white window. 70% keeps about 5:1
-  while still showing the blur.
-- Unlit meter cells are frosted white (14% alpha) here rather than the brown "lamp off" colour,
-  which looked dirty on glass.
+The one memorable element. Graph paper scrolls left under a pen fixed near the right edge,
+and the pen draws your loudness as a line, like a lab chart recorder. The talk box and the
+Dictation tab's strip both use it, so a voice looks the same everywhere in the app.
 
-## Background: plotting-paper art (`backdrop.py`)
+- The line is amber (the lamp colour); a faint amber wash fills under it.
+- The pen tip says the state, and the text beside it always says it too (colour is never
+  the only cue): red dot with a breathing halo = listening, amber ring with a sweeping arc =
+  finishing (the paper runs on flat while the pen is lifted), green check = typed,
+  grey ring = heard nothing, red cross = problem.
+- A light 3-sample average and a 0.75 power curve, because raw mic levels jitter faster
+  than a voice changes and quiet speech otherwise hugs the baseline.
+- Smooth scrolling: between mic levels (every 32 ms) the paper slides by a fraction of a
+  step, repainted by a precise 16 ms timer (~63 fps, under 1.3 ms a frame). With Windows
+  animation effects off, the paper only advances with each level and nothing breathes.
+
+## Talk box (`ui/talkbox.py`)
+
+- 360脳44 px, bottom centre, never takes focus or clicks.
+- One line of text on the left, the pen at x = W-24. The line fades to about 15% under the
+  text so words stay readable, and runs at full strength over the last ~100 px.
+- Speech text is cut from the left (you see your latest words); an error is cut from the
+  right (you see the start, where the problem is named).
+- Frosted glass: Windows acrylic blur, slate tint at 72% (88% without blur, which keeps light
+  text at about 5:1 over a white window), a sheen fading down from the top, a fine rim.
+- Graph paper: 6 px minor rules, 24 px major rules; vertical rules move with the paper.
+
+## Page banners
+
+Cleanup and Settings open with a slim (84 px) slice of the horizon scene and one sentence.
+They used to repeat the tab's name as a big title, which said the same thing twice.
+
+## Background: plotting-paper art (`ui/backdrop.py`)
 
 - Original line art drawn in code: graph paper, a scatter plot with its fitted curve, polar
   rings with plotted points and one amber arc, stacked signal traces, a triangle lattice with a
   few shaded cells, nearest-neighbour constellations, histogram bars, and registration marks.
 - Each tab has its own seed, so each gets a different set of motifs, sizes and positions.
   The art is stable (the same every time you open that tab), never animated, and cached per window size.
-- Lines sit at 3–9% opacity; only a few tiny amber points or arcs per tab.
-- A slate fade covers the left 70% (85% → 0% opacity) so the art grows from the right and
+- Lines sit at 3鈥?% opacity; only a few tiny amber points or arcs per tab.
+- A slate fade covers the left 70% (85% 鈫?0% opacity) so the art grows from the right and
   bottom while the reading column stays calm. Added after a review where traces ran behind helper text.
 
 ## Cleanup tab

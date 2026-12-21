@@ -8,7 +8,7 @@ from ctypes import wintypes
 
 from PySide6.QtGui import QColor, QFont, QFontDatabase, QGuiApplication, QPalette
 
-from .config import ROOT
+from ..config import ROOT
 
 ASSETS = ROOT / "assets"
 
@@ -45,8 +45,14 @@ def load_fonts():
     return families
 
 
+FALLBACK_FAMILIES = ["Segoe UI", "Microsoft YaHei UI", "Yu Gothic UI", "Malgun Gothic"]
+
+
 def font(px, weight=QFont.Weight.Normal, condensed=False, tabular=False):
     f = QFont(FAMILY_COND if condensed else FAMILY)
+    # Barlow only covers Latin. Device names and dictation can be in any script (a Chinese
+    # Windows names its microphones 麦克风), so fall back to Windows' own fonts for the rest.
+    f.setFamilies([FAMILY_COND if condensed else FAMILY] + FALLBACK_FAMILIES)
     f.setPixelSize(px)
     f.setWeight(weight)
     if tabular:
@@ -80,9 +86,9 @@ QToolTip {{ background: {CONSOLE}; color: {PAPER}; border: 1px solid {RAIL};
            padding: 6px 8px; font-size: 14px; }}
 
 QLabel {{ background: transparent; }}
-QLabel[role="title"] {{ font-family: "{FAMILY_COND}"; font-size: 26px; font-weight: 600; }}
-QLabel[role="section"] {{ font-family: "{FAMILY_COND}"; font-size: 20px; font-weight: 600; }}
-QLabel[role="bannerTitle"] {{ font-family: "{FAMILY_COND}"; font-size: 30px; font-weight: 600; }}
+QLabel[role="title"] {{ font-family: "{FAMILY_COND}", "Microsoft YaHei UI"; font-size: 26px; font-weight: 600; }}
+QLabel[role="section"] {{ font-family: "{FAMILY_COND}", "Microsoft YaHei UI"; font-size: 20px; font-weight: 600; }}
+QLabel[role="bannerLead"] {{ font-family: "{FAMILY_COND}", "Microsoft YaHei UI"; font-size: 20px; font-weight: 500; }}
 QLabel[role="field"] {{ font-size: 16px; font-weight: 500; }}
 QLabel[role="muted"] {{ color: {FADER}; font-size: 14px; }}
 QLabel[role="muted"]:disabled, QLabel[role="field"]:disabled {{ color: {DISABLED}; }}

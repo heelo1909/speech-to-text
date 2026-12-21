@@ -1,0 +1,283 @@
+"""The dictation engine: connects the talk key, microphone, Whisper, word fixes, grammar
+model and typing, and reports to the UI through Qt signals (delivered on the UI thread).
+
+Each part lives in its own module; this one only decides what happens when.
+"""
+
+import logging
+import queue
+import threading
+import time
+import winsound
+
+from PySide6.QtCore import QObject, Signal
+
+from . import games, output
+from .audio import SAMPLE_RATE, Microphone
+from .grammar import Cleaner, Grammar
+from .speech import Speech
+from .talkkey import HANDS_FREE_MAX, KeyboardHooks, TalkKey
+from .words import WordFixer
+
+log = logging.getLogger("dictate")
+
+PREVIEW_EVERY = 0.7          # seconds between live previews while you talk
+GAME_CHECK_EVERY = 3         # seconds between checks for a running game
+
+
+class Engine(QObject):
+    """States: loading, ready, listening (detail "Hands-free" when it is), transcribing, error."""
+
+    stateChanged = Signal(str, str)     # state, detail text for people
+    levelChanged = Signal(float)        # mic loudness 0..1 while listening
+    partialText = Signal(str)           # live preview while you talk
+    dictated = Signal(dict)             # {text, raw, grammar, seconds, latency, app, time}
+    grammarStatus = Signal(str, str)    # off / paused / starting / ready / error / missing, words
+    tried = Signal(dict)                # result of try_cleanup(): {raw, text, changed, latency}
+    gameChanged = Signal(str)           # name of the running game, or ''
+
+    def __init__(self, cfg, make_cleaner=Cleaner, microphone=None, speech=None,
+                 paste=output.paste_text, focused_app=output.foreground_app,
+                 find_game=games.running_game):
+        super().__init__()
+        self.cfg = dict(cfg)
+        self.words = WordFixer(self.cfg)
+        self.speech = speech or Speech()
+        self.mic = microphone or Microphone(self.levelChanged.emit)
+        self.grammar = Grammar(self.grammarStatus.emit, make_cleaner)
+        self.key = TalkKey(self._start_recording, self._finish_recording, self._cancel_recording)
+        self.hooks = KeyboardHooks(self.key)
+        self.paste, self.focused_app, self.find_game = paste, focused_app, find_game
+        self.state = "loading"
+        self.game = ""
+        self.session = 0
+        self.jobs = queue.Queue()
+        self._key_options()
+
+    # ---------------------------------------------------------------- settings
+    def _key_options(self):
+        self.key.hands_free_enabled = self.cfg["hands_free"]
+        self.key.min_hold = self.cfg["min_seconds"]
+        self.key.blocked = lambda: bool(self.game and self.cfg["game_pause_dictation"])
+
+    def apply(self, cfg):
+        """Use new settings right away."""
+        old, self.cfg = self.cfg, dict(cfg)
+        self.words = WordFixer(self.cfg)
+        self._key_options()
+        if not self.speech.loaded:
+            return
+        if cfg["hotkey"] != old["hotkey"] or self.state == "error":
+            if self._bind_key():
+                self._ready()
+        if (cfg["gpu_model"], cfg["cpu_model"]) != (old["gpu_model"], old["cpu_model"]):
+            self._reload_speech()
+        if (cfg["game_mode"], cfg["extra_games"]) != (old["game_mode"], old["extra_games"]):
+            self._check_game()
+        self._update_grammar()
+
+    def _update_grammar(self):
+        self.grammar.update(self.cfg["grammar"], self.cfg["grammar_model"], self.game)
+
+    # ----------------------------------------------------------------- startup
+    def start(self):
+        self._set_state("loading", "Loading the speech model")
+        threading.Thread(target=self._load, daemon=True, name="model-load").start()
+
+    def _load(self):
+        try:
+            self.speech.load(self.cfg)
+        except Exception:  # noqa: BLE001
+            log.exception("Speech model failed to load")
+            self._set_state("error", "The speech model didn't load. Open the log file for details.")
+            return
+        threading.Thread(target=self._worker, daemon=True, name="transcriber").start()
+        if self._bind_key():
+            self._ready()
+        self._check_game()
+        threading.Thread(target=self._watch_games, daemon=True, name="game-watch").start()
+        self._update_grammar()
+
+    def _reload_speech(self):
+        def reload():
+            self._set_state("loading", "Switching the speech model")
+            try:
+                self.speech.load(self.cfg)
+            except Exception:  # noqa: BLE001
+                log.exception("Speech model failed to load")
+                self._set_state("error", "The speech model didn't load. Open the log file for details.")
+                return
+            self._ready()
+        threading.Thread(target=reload, daemon=True, name="model-reload").start()
+
+    def _bind_key(self):
+        key = self.cfg["hotkey"]
+        try:
+            self.hooks.bind(key)
+        except ValueError:
+            log.error("Unknown hotkey %r", key)
+            self._set_state("error", f"\"{key}\" isn't a key this app knows. Pick another hotkey in Settings.")
+            return False
+        return True
+
+    def shutdown(self):
+        if self.mic.recording:
+            self.mic.stop()
+        self.grammar.shutdown()
+        self.hooks.release_all()
+
+    # --------------------------------------------------------------- game mode
+    def _watch_games(self):
+        while True:
+            time.sleep(GAME_CHECK_EVERY)
+            try:
+                self._check_game()
+            except Exception:  # noqa: BLE001 - never let one check stop the watcher
+                log.exception("Checking for games failed")
+
+    def _check_game(self):
+        found = self.find_game(self.cfg["extra_games"]) if self.cfg["game_mode"] else ""
+        if found == self.game:
+            return
+        self.game = found
+        log.info("Game mode: %s", f"{found} is running" if found else "no game running")
+        self.gameChanged.emit(found)
+        self._update_grammar()
+
+    # --------------------------------------------------------------- recording
+    def _start_recording(self, hands_free):
+        """Called by the talk key. Returns False if the microphone wouldn't open."""
+        if not self.speech.loaded:
+            return False
+        try:
+            self.mic.start(self.cfg["microphone"])
+        except Exception as e:  # noqa: BLE001 - unplugged, in use by another app, etc.
+            log.error("Could not open the microphone: %s", e)
+            self._beep(250, 250)
+            self._set_state("error", "Couldn't open the microphone. Check it's plugged in, "
+                                     "or pick another one in Settings.")
+            return False
+        self.session += 1
+        self._beep(880)
+        if hands_free:
+            self.hooks.watch_escape(True)
+            threading.Thread(target=self._hands_free_limit, args=(self.session,),
+                             daemon=True, name="hands-free-limit").start()
+        self._set_state("listening", "Hands-free" if hands_free else "Listening")
+        if self.cfg["live_preview"]:
+            threading.Thread(target=self._preview_loop, args=(self.session,),
+                             daemon=True, name="preview").start()
+        return True
+
+    def _finish_recording(self, was_tap):
+        self.hooks.watch_escape(False)
+        audio = self.mic.stop()
+        self._beep(520)
+        if was_tap or len(audio) / SAMPLE_RATE < self.cfg["min_seconds"]:
+            self._ready()                               # a tap, or nothing said
+            return
+        self._set_state("transcribing", "Transcribing")
+        self.jobs.put(audio)
+
+    def _cancel_recording(self):
+        self.hooks.watch_escape(False)
+        self.mic.stop()
+        self._beep(330)
+        log.info("Hands-free dictation thrown away")
+        self._ready()
+
+    def _hands_free_limit(self, session):
+        deadline = time.monotonic() + HANDS_FREE_MAX
+        while time.monotonic() < deadline:
+            time.sleep(1)
+            if not (self.key.hands_free and self.session == session):
+                return
+        self.key.time_out()
+
+    def _preview_loop(self, session):
+        """Re-transcribe what's been said so far, so people can watch it work."""
+        done_len = 0
+        while True:
+            time.sleep(PREVIEW_EVERY)
+            if not self.mic.recording or self.session != session:
+                return
+            audio = self.mic.so_far()
+            if len(audio) < SAMPLE_RATE * 0.6 or len(audio) == done_len:
+                continue
+            try:
+                text = self.speech.transcribe(audio, self.cfg, self.words.hotwords, quick=True)
+            except Exception:  # noqa: BLE001
+                log.exception("Live preview failed")
+                return
+            if text is None:                            # a final transcription is running
+                continue
+            done_len = len(audio)
+            if text and self.mic.recording and self.session == session:
+                self.partialText.emit(self.words.fix(text))
+
+    # ----------------------------------------------------------- transcription
+    def transcribe(self, audio):
+        """Final-quality words for some audio, with names fixed (also used by --file)."""
+        return self.words.fix(self.speech.transcribe(audio, self.cfg, self.words.hotwords) or "")
+
+    def _polish(self, text, app):
+        """Grammar pass, then names and the user's own corrections again (theirs win)."""
+        if not (text and self.cfg["grammar"] and self.grammar.ready):
+            return text, False
+        cleaned, changed = self.grammar.clean(
+            text, app, keep_slang=self.cfg["keep_slang"],
+            match_tone=self.cfg["match_tone"], names=self.words.names)
+        return (self.words.fix(cleaned), True) if changed else (text, False)
+
+    def try_cleanup(self, text, app=""):
+        """Run typed text through names, corrections and grammar (the Cleanup tab's Try it)."""
+        def run():
+            started = time.perf_counter()
+            raw = self.words.fix(text.strip())
+            cleaned, changed = self._polish(raw, app)
+            self.tried.emit({"raw": raw, "text": cleaned, "changed": changed,
+                             "latency": time.perf_counter() - started})
+        threading.Thread(target=run, daemon=True, name="try-cleanup").start()
+
+    def _worker(self):
+        while True:
+            audio = self.jobs.get()
+            self._handle(audio)
+
+    def _handle(self, audio):
+        seconds = len(audio) / SAMPLE_RATE
+        started = time.perf_counter()
+        try:
+            raw = self.transcribe(audio)
+        except Exception:  # noqa: BLE001
+            log.exception("Transcription failed")
+            self._set_state("error", "Transcription failed. Open the log file for details.")
+            return
+        heard = time.perf_counter() - started
+        app = self.focused_app() if raw else ""
+        text, fixed = raw, False
+        if raw and self.cfg["grammar"] and self.grammar.ready:
+            self._set_state("transcribing", "Fixing grammar")
+            text, fixed = self._polish(raw, app)
+        latency = time.perf_counter() - started
+        if text:
+            self.paste(text + (" " if self.cfg["trailing_space"] else ""))
+            log.info("%.1fs audio -> %.2fs speech + %.2fs grammar%s, %d chars", seconds, heard,
+                     latency - heard, "" if fixed else " (unchanged)", len(text))
+        else:
+            log.info("%.1fs audio: heard nothing", seconds)
+        self.dictated.emit({"text": text, "raw": raw, "grammar": fixed, "seconds": seconds,
+                            "latency": latency, "app": app, "time": time.time()})
+        self._ready()
+
+    # ------------------------------------------------------------------ status
+    def _set_state(self, state, detail=""):
+        self.state = state
+        self.stateChanged.emit(state, detail)
+
+    def _ready(self):
+        self._set_state("ready", f"Ready on {self.speech.where}")
+
+    def _beep(self, freq, ms=70):
+        if self.cfg["beeps"]:
+            threading.Thread(target=winsound.Beep, args=(freq, ms), daemon=True).start()
