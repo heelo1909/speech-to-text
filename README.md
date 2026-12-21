@@ -1,102 +1,162 @@
+<div align="center">
+
 # Local Dictation
 
-Hold a key, talk, let go, and your words get typed wherever your cursor is: in Discord,
-a browser, a game's chat box, anything. It runs entirely on your own Windows PC with
-OpenAI's open-source [Whisper](https://github.com/openai/whisper) model, so there's no
-subscription and your audio never leaves the computer.
+**Hold a key, talk, let go. Your words get typed wherever your cursor is.**
 
-- **Push to talk:** hold Right Ctrl (or another key you pick) while you speak.
-- **Talk box:** a small strip at the bottom of the screen shows it's listening, with a live
-  level meter and your words as you say them. It never takes focus, so text still lands in your app.
-- **App window:** live transcript, history with copy buttons, and settings.
-- **Fast:** about 0.3 s to transcribe a sentence on an NVIDIA GPU. It falls back to the CPU automatically.
-- **Grammar cleanup:** a small local AI model fixes punctuation, capitals and grammar, removes
-  "um" and "uh", and keeps only your correction when you say "3, no wait, 4". It keeps your slang
-  (switchable), and matches tone to the app: casual in Discord, full sentences in Word. If its
-  version changes your words too much, or answers what you dictated instead of cleaning it,
-  your original words are typed instead.
-- **Names spelled right:** over 100 brand, company and game names (YouTube, iPhone, ChatGPT,
-  PlayStation, Valorant...), plus your own word list and corrections.
-- **Hands-free:** double-tap the hotkey to keep listening without holding it; tap again to finish, or press Esc to throw it away.
-- **Game mode:** while VALORANT, Roblox or Minecraft (or a game you add) is running, the grammar model pauses to free about 2 GB of graphics memory, and comes back when you close it.
-- **Noise reduction (optional):** turns down steady background sound before Whisper hears it. Off by default, because Whisper already handles noise well.
-- **Cleanup tab:** switch each step on or off, and try messy sentences without dictating.
+Free, open-source push-to-talk dictation that runs entirely on your own computer
+with OpenAI's [Whisper](https://github.com/openai/whisper). No account, no subscription,
+and your voice never leaves your machine.
 
-## Requirements
+[![Latest release](https://img.shields.io/github/v/release/heelo1909/speech-to-text?label=download&color=3EE6FF&labelColor=0B1230)](https://github.com/heelo1909/speech-to-text/releases/latest)
+[![MIT License](https://img.shields.io/github/license/heelo1909/speech-to-text?color=7B5CFF&labelColor=0B1230)](LICENSE)
+![Windows and macOS](https://img.shields.io/badge/runs_on-Windows_%7C_macOS_%28Apple_Silicon%29-E25BD6?labelColor=0B1230)
 
-- Windows 10 or 11
-- [uv](https://docs.astral.sh/uv/) (it installs the right Python by itself)
-- An NVIDIA GPU is recommended but not required
+<img src="docs/images/dictation.png" alt="The Local Dictation window: your words as you speak them, a neon dusk horizon scene, a live pen-line trace of your voice, this session's stats and a speed chart" width="760">
 
-## Setup
+<br>
 
-1. Clone or download this repo.
-2. Run **`setup.bat`**. It builds a private Python environment in this folder and downloads
-   [Ollama](https://github.com/ollama/ollama) (about 1.7 GB), which runs the grammar model.
-   Nothing is installed system-wide.
-3. Double-click **`Start Dictation.bat`**. On first launch, the Whisper model (about 1.6 GB)
-   downloads into `models\`, and the grammar model (about 2 GB) into `llm\`.
-4. When the status says **Ready on GPU** (or CPU), click into any text box, hold
-   **Right Ctrl**, talk, and let go.
+<img src="docs/images/talkbox-listening.png" alt="The talk box while listening: your latest words and a pen line drawing your voice" width="420">
 
-Graphics memory (measured on an RTX 5060): Whisper uses about 1 GB (int8), and the grammar
-model about 2.1 GB more while on, so about 3.1 GB in total. The grammar model unloads after 30
-idle minutes, and turning it off in the Cleanup tab frees it at once.
+<sub>The talk box sits at the bottom of the screen while you talk, and never steals focus from your game or chat.</sub>
 
-If you move the folder, `Start Dictation.bat` notices and rebuilds the environment automatically.
+</div>
+
+## Download
+
+Get the latest version from the **[Releases page](https://github.com/heelo1909/speech-to-text/releases/latest)**.
+
+| You have | Download | Then |
+|---|---|---|
+| Windows 10 or 11 | `LocalDictation-…-windows.exe` (small, about 130 MB) | Double-click it. If you have an NVIDIA graphics card, it fetches GPU support (about 1.3 GB) the first time. |
+| Windows, and you'd rather get everything at once | `LocalDictation-…-windows-full-gpu.zip` (about 1.3 GB) | Unzip it anywhere and run `LocalDictation\LocalDictation.exe`. GPU support is already inside. |
+| A Mac with an M1, M2, M3 or M4 chip | `LocalDictation-…-mac-apple-silicon.dmg` | Open it and drag **Local Dictation** into Applications. |
+
+The first launch downloads the speech model (about 1.6 GB). After that, it works offline.
+
+> [!NOTE]
+> The apps aren't code-signed yet, so your computer will be cautious the first time.
+> **Windows:** if SmartScreen says it "protected your PC", click **More info → Run anyway**.
+> **Mac:** right-click **Local Dictation** in Applications and choose **Open**, then allow
+> **Microphone**, **Input Monitoring** (to see the hotkey) and **Accessibility** (to paste)
+> in System Settings → Privacy & Security.
+
+## What it does
+
+- **Push to talk.** Hold the hotkey (Right Ctrl on Windows, Right Option on a Mac; you can change it), speak, and let go. The text is typed into whatever app you're in.
+- **Hands-free.** Double-tap the hotkey to keep listening without holding it. Tap again to finish, or press Esc to throw it away.
+- **See it working.** The talk box draws your voice as a live pen line and shows your words as you say them.
+- **Grammar cleanup (optional).** A small local AI model fixes punctuation and capitals, drops the "um"s, and keeps only your correction when you say "at 3, no wait, 4". It leaves your slang alone, and writes casually in Discord but in full sentences in Word.
+- **Names spelled right.** Over 100 brand and game names and 600 countries, capitals and cities, plus your own word list for friends' names, your town, or anything it mishears.
+- **Game mode.** While VALORANT, Roblox or Minecraft is running, the grammar model steps aside to free about 2 GB of graphics memory, and comes back when you close the game.
+- **History.** Everything you dictated this session, with a copy button and how long each one took. It's kept in memory only, never written to disk.
+
+<div align="center">
+<img src="docs/images/cleanup.png" alt="The Cleanup tab: switches for grammar, slang, tone and names, and a box to try cleanup on your own words" width="620">
+</div>
+
+## How fast is it?
+
+Time to turn 7.8 seconds of speech into text, with the `large-v3-turbo` model:
+
+| Running on | Time |
+|---|---|
+| Windows, NVIDIA RTX 5060 | about **0.3 s** |
+| Mac, Apple Silicon GPU (measured on GitHub's test Mac) | about **2 s** |
+| Any CPU, with the smaller `small.en` model (the fallback) | about 3 s |
+
+It works without an NVIDIA card or Apple Silicon; it's just slower. On Windows it uses about
+1 GB of graphics memory, or about 3 GB with grammar cleanup on.
+
+## Privacy
+
+Speech recognition and grammar cleanup both run on your computer. Your audio and text are
+never uploaded anywhere. The app only goes online to download models the first time you
+need them, and its history is cleared when you quit.
 
 ## Using it
 
-| Want to... | Do this |
+| To... | Do this |
 |---|---|
-| Dictate | Hold the hotkey, talk, release |
-| Open the window | Click the microphone icon in the tray |
-| Keep it running | Close the window; it stays in the tray |
-| Start with Windows | Settings tab, or right-click the tray icon |
-| Quit | Right-click the tray icon → Quit |
-| Troubleshoot | Run `Dictation (console).bat` to see each step |
+| Dictate | Hold the hotkey, talk, let go |
+| Dictate something long | Double-tap the hotkey, talk, tap it again |
+| Open the window | Click the microphone icon in the tray (Windows) or menu bar (Mac) |
+| Keep it running | Close the window; it stays in the tray or menu bar |
+| Start it automatically | Settings → **Start with Windows** (or at login on a Mac) |
+| Teach it a word | Settings → **Words to listen for** |
+| Quit | Right-click the tray or menu-bar icon → **Quit** |
 
-Settings live in [`config.toml`](config.toml). Most of them can be changed in the app's Settings tab.
+Settings, downloaded models and logs live in `%LOCALAPPDATA%\LocalDictation` on Windows and
+`~/Library/Application Support/LocalDictation` on a Mac. Delete that folder to remove everything it downloaded.
 
-## Command line
+<details>
+<summary><b>Run it from source</b></summary>
 
-```
+<br>
+
+You need Windows 10/11 and [uv](https://docs.astral.sh/uv/) (it installs the right Python by itself).
+
+1. Clone this repo.
+2. Run **`setup.bat`**. It builds a self-contained Python environment in the folder and downloads
+   [Ollama](https://github.com/ollama/ollama), which runs the grammar model. Nothing is installed system-wide.
+3. Double-click **`Start Dictation.bat`**.
+
+Running from source, settings live in [`config.toml`](config.toml) in the project folder.
+If you move the folder, `Start Dictation.bat` notices and rebuilds the environment.
+
+```text
 python dictate.py                  open the app
 python dictate.py --tray           start hidden in the tray
 python dictate.py --console        also log to the console
-python dictate.py --file a.wav     transcribe a WAV file and print it
-python dictate.py --preview DIR    save UI screenshots with sample data
-python dictate.py --selftest       load the model, show the talk box, check it didn't take focus
+python dictate.py --file a.wav     transcribe a WAV file (a quick test)
+python dictate.py --preview DIR    save screenshots of every screen with sample data
 ```
 
-## How it's built
+</details>
 
-The code is in two halves: `core` works with no screen at all, and `ui` is everything you see.
-`app.py` connects them.
+<details>
+<summary><b>Build the downloads yourself</b></summary>
+
+<br>
+
+- **Windows:** `powershell -ExecutionPolicy Bypass -File packaging\build_windows.ps1` builds
+  both Windows files into `dist\release`.
+- **Mac:** the [Build Mac app](.github/workflows/build-mac.yml) workflow builds the `.dmg` on
+  GitHub's Apple Silicon machines. Before it attaches anything to a release, it checks that the
+  app draws every screen and transcribes speech on both the CPU and the Apple GPU.
+  To build on your own Mac instead, run `bash packaging/build_mac.sh`.
+
+</details>
+
+<details>
+<summary><b>How it's built</b></summary>
+
+<br>
+
+The code has two halves: `core` does the dictation with no screen at all, and `ui` is
+everything you see. `app.py` connects them. Design notes are in [DESIGN.md](DESIGN.md),
+and the roadmap is in [PLAN.md](PLAN.md).
 
 | Part | File |
 |---|---|
-| Decides what happens when (connects the parts below) | `localdictation/core/engine.py` |
+| Decides what happens when | `localdictation/core/engine.py` |
 | Hold to talk, double-tap hands-free, Esc | `localdictation/core/talkkey.py` |
 | Microphone and loudness | `localdictation/core/audio.py` |
-| Whisper on the GPU or CPU | `localdictation/core/speech.py` |
-| Noise reduction | `localdictation/core/denoise.py` |
+| Whisper on an NVIDIA GPU, the Apple GPU, or the CPU | `localdictation/core/speech.py` |
 | Brand, place and your own word fixes | `localdictation/core/words.py`, `vocab.py`, `places.py` |
-| Grammar model: running it and its safety checks | `localdictation/core/grammar.py` |
+| Grammar model and its safety checks | `localdictation/core/grammar.py` |
+| First-run downloads (GPU support, grammar runtime) | `localdictation/core/downloads.py` |
 | Spotting a running game | `localdictation/core/games.py` |
-| Which app has focus, and pasting into it | `localdictation/core/output.py` |
+| Which app has focus, pasting, beeps | `localdictation/core/output.py` |
+| Noise reduction | `localdictation/core/denoise.py` |
 | How the app draws your voice | `localdictation/ui/recorder.py` |
 | Talk box | `localdictation/ui/talkbox.py` |
 | Main window and its tabs | `localdictation/ui/window.py`, `ui/pages/` |
 | Horizon scene and background | `localdictation/ui/scene.py`, `ui/backdrop.py` |
-| Colours, type, stylesheet | `localdictation/ui/theme.py` (see [DESIGN.md](DESIGN.md)) |
-| Tray icon | `localdictation/ui/tray.py` |
-| Screenshots of every screen (`--preview`) | `localdictation/ui/previews.py` |
-| Settings file and start with Windows | `localdictation/config.py` |
+| Colours, type, stylesheet | `localdictation/ui/theme.py` |
+| Settings file and start at login | `localdictation/config.py` |
 
-Speech recognition uses [faster-whisper](https://github.com/SYSTRAN/faster-whisper) with
-the `large-v3-turbo` model. The UI is [PySide6](https://doc.qt.io/qtforpython-6/) (Qt).
-The roadmap is in [PLAN.md](PLAN.md).
+</details>
 
 ## License
 
@@ -107,10 +167,10 @@ share it, as long as the license notice stays with it.
 
 It's built on other people's work, each under its own license:
 
-- The Barlow typeface is by Jeremy Tribby, under the SIL Open Font License ([assets/fonts/OFL.txt](assets/fonts/OFL.txt)).
 - The Whisper speech models are by OpenAI, under the MIT license.
 - [faster-whisper](https://github.com/SYSTRAN/faster-whisper) and [CTranslate2](https://github.com/OpenNMT/CTranslate2) run Whisper on Windows (MIT).
 - [MLX](https://github.com/ml-explore/mlx) and MLX Whisper run it on the Apple GPU (MIT).
 - [Ollama](https://github.com/ollama/ollama) runs the grammar model (MIT); the Qwen 2.5 model is under its own license from Alibaba.
 - The UI uses [Qt for Python (PySide6)](https://doc.qt.io/qtforpython-6/), under the LGPL.
+- The Barlow typeface is by Jeremy Tribby, under the SIL Open Font License ([assets/fonts/OFL.txt](assets/fonts/OFL.txt)).
 - The Windows full download includes NVIDIA's cuBLAS and cuDNN runtime libraries, which NVIDIA allows apps to redistribute under its own license terms.
