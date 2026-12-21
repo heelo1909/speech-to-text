@@ -47,7 +47,7 @@ class CleanupPage(QWidget):
         status_row = QHBoxLayout()
         status_row.addWidget(label("Grammar model", "field"))
         status_row.addSpacing(14)
-        self.status = StatusLamp()
+        self.status = StatusLamp(chip=False)
         self.status.set_status("off", "Off")
         status_row.addWidget(self.status)
         status_row.addStretch()

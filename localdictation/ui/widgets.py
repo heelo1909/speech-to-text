@@ -1,12 +1,11 @@
-"""Custom-drawn pieces: the LED meter bridge, switch, status lamp, and icons."""
+"""Custom-drawn pieces: the app mark, stat tiles, speed chart, switch, status chip, and icons."""
 
-import collections
 import math
 import time
 
 from PySide6.QtCore import QEasingCurve, QPointF, QRectF, QSize, Qt, QVariantAnimation
-from PySide6.QtGui import (QColor, QFont, QFontMetrics, QIcon, QPainter, QPainterPath, QPen,
-                           QPixmap)
+from PySide6.QtGui import (QColor, QFont, QFontMetrics, QIcon, QLinearGradient, QPainter,
+                           QPainterPath, QPen, QPixmap, QRadialGradient)
 from PySide6.QtWidgets import QAbstractButton, QSizePolicy, QToolTip, QWidget
 
 from . import theme as T
@@ -21,97 +20,14 @@ def _mix(a, b, t):
 
 # ------------------------------------------------------------ meter bridge
 
-def draw_meter(p, rect, levels, cells, cell_w, gap, dim=False, off_colour=None):
-    """Columns of LED cells, newest on the right. A level of 0..1 lights that share
-    of a column; the top cell lights red, like a clip light on a desk."""
-    cols = max(1, int((rect.width() + gap) // (cell_w + gap)))
-    cell_h = (rect.height() - gap * (cells - 1)) / cells
-    history = list(levels)[-cols:]
-    history = [0.0] * (cols - len(history)) + history
-    lit_c, top_c = QColor(T.LAMP), QColor(T.TALLY)
-    off_c = QColor(off_colour) if off_colour is not None else QColor(T.LAMP_OFF)
-    if dim:
-        lit_c.setAlphaF(0.45)
-        top_c.setAlphaF(0.45)
-    x0 = rect.x() + rect.width() - (cols * (cell_w + gap) - gap)
-    bottom = rect.y() + rect.height()
-    p.setPen(Qt.NoPen)
-    for i, level in enumerate(history):
-        lit = round(level * cells)
-        x = x0 + i * (cell_w + gap)
-        for c in range(cells):
-            if c < lit:
-                p.setBrush(top_c if c == cells - 1 else lit_c)
-            else:
-                p.setBrush(off_c)
-            y = bottom - (c + 1) * cell_h - c * gap
-            p.drawRoundedRect(QRectF(x, y, cell_w, cell_h), 1.5, 1.5)
-
-
 def _ink(hex_colour, alpha):
     c = QColor(hex_colour)
     c.setAlphaF(alpha)
     return c
 
 
-class MeterBridge(QWidget):
-    """The app's signature element: your voice as a row of lit LED columns.
-    With axes on, it gets plot ticks on the left and a time ruler underneath."""
-
-    GUTTER, RULER = 16, 10
-
-    def __init__(self, cells=9, cell_w=6, gap=3, axes=False, parent=None):
-        super().__init__(parent)
-        self.cells, self.cell_w, self.gap = cells, cell_w, gap
-        self.axes = axes
-        self.levels = collections.deque(maxlen=400)
-        self.dim = False
-        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
-        self.setAccessibleName("Microphone level")
-
-    def push(self, level):
-        self.levels.append(level)
-        self.update()
-
-    def clear(self):
-        self.levels.clear()
-        self.dim = False
-        self.update()
-
-    def set_dim(self, dim):
-        self.dim = dim
-        self.update()
-
-    def paintEvent(self, _event):
-        p = QPainter(self)
-        p.setRenderHint(QPainter.Antialiasing)
-        r = QRectF(self.rect())
-        if not self.axes:
-            draw_meter(p, r, self.levels, self.cells, self.cell_w, self.gap, self.dim)
-            return
-        area = QRectF(r.x() + self.GUTTER, r.y(), r.width() - self.GUTTER, r.height() - self.RULER)
-        p.setPen(QPen(_ink(T.FADER, 0.35), 1))
-        for i in range(5):                                   # level ticks
-            y = area.top() + area.height() * i / 4
-            length = 7 if i % 2 == 0 else 4
-            p.drawLine(QPointF(self.GUTTER - 4 - length, y), QPointF(self.GUTTER - 4, y))
-        step = self.cell_w + self.gap                        # time ruler under the columns
-        cols = max(1, int((area.width() + self.gap) // step))
-        x0 = area.right() - (cols * step - self.gap)
-        base = area.bottom() + 5
-        p.setPen(QPen(_ink(T.FADER, 0.22), 1))
-        p.drawLine(QPointF(x0, base), QPointF(area.right(), base))
-        p.setPen(QPen(_ink(T.FADER, 0.35), 1))
-        for n, col in enumerate(range(cols - 1, -1, -4)):
-            x = x0 + col * step + self.cell_w / 2
-            p.drawLine(QPointF(x, base), QPointF(x, base + (5 if n % 4 == 0 else 2.5)))
-        draw_meter(p, area, self.levels, self.cells, self.cell_w, self.gap, self.dim)
-
-
-# ---------------------------------------------------------------- app mark
-
 class AppMark(QWidget):
-    """The app's mark: a tiny polar plot, crosshair, and one amber point."""
+    """The app's mark: a tiny polar plot with a cyan trace and one magenta point, glowing."""
 
     def __init__(self, size=30, parent=None):
         super().__init__(parent)
@@ -124,10 +40,16 @@ class AppMark(QWidget):
         s = self.width()
         c = QPointF(s / 2, s / 2)
         r = s / 2 - 1.5
-        p.setBrush(Qt.NoBrush)
-        p.setPen(QPen(_ink(T.FADER, 0.75), 1.2))
+        glow = QRadialGradient(c, r * 1.1)
+        glow.setColorAt(0.0, _ink(T.VIOLET, 0.35))
+        glow.setColorAt(1.0, _ink(T.VIOLET, 0.0))
+        p.setPen(Qt.NoPen)
+        p.setBrush(glow)
         p.drawEllipse(c, r, r)
-        p.setPen(QPen(_ink(T.FADER, 0.45), 1))
+        p.setBrush(Qt.NoBrush)
+        p.setPen(QPen(_ink(T.LAVENDER, 0.8), 1.2))
+        p.drawEllipse(c, r, r)
+        p.setPen(QPen(_ink(T.LAVENDER, 0.40), 1))
         p.drawEllipse(c, r * 0.58, r * 0.58)
         p.drawLine(QPointF(c.x() - r, c.y()), QPointF(c.x() + r, c.y()))
         p.drawLine(QPointF(c.x(), c.y() - r), QPointF(c.x(), c.y() + r))
@@ -136,10 +58,10 @@ class AppMark(QWidget):
             t = i / 24
             pt = QPointF(c.x() - r * 0.85 + t * r * 1.7, c.y() + math.sin(t * math.pi * 2) * r * 0.32)
             trace.moveTo(pt) if i == 0 else trace.lineTo(pt)
-        p.setPen(QPen(QColor(T.PAPER), 1.4))
+        p.setPen(QPen(QColor(T.CYAN), 1.5))
         p.drawPath(trace)
         p.setPen(Qt.NoPen)
-        p.setBrush(QColor(T.LAMP))
+        p.setBrush(QColor(T.MAGENTA))
         p.drawEllipse(QPointF(c.x() + r * 0.42, c.y() - r * 0.42), 2.6, 2.6)
 
 
@@ -166,10 +88,10 @@ class StatTile(QWidget):
     def paintEvent(self, _event):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
-        p.setPen(QColor(T.PAPER))
+        p.setPen(QColor(T.TEXT))
         p.setFont(self.num_font)
         p.drawText(QRectF(0, 0, self.width(), 36), Qt.AlignLeft | Qt.AlignBottom, self.value)
-        p.setPen(QColor(T.FADER))
+        p.setPen(QColor(T.MUTED))
         p.setFont(self.cap_font)
         p.drawText(QRectF(0, 40, self.width(), 22), Qt.AlignLeft | Qt.AlignTop, self.caption)
 
@@ -225,21 +147,18 @@ class SpeedChart(QWidget):
     def paintEvent(self, _event):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
-        # A solid panel, so the decorative background never shows behind real data.
-        p.setPen(Qt.NoPen)
-        p.setBrush(QColor(T.CONSOLE))
-        p.drawRoundedRect(QRectF(self.rect()), 10, 10)
+        # Sits on the solid session panel, so no decoration ever shows behind real data.
         plot, top = self._plot(), self._y_max()
         p.setFont(self.axis_font)
         for frac in (0.0, 0.5, 1.0):                         # recessive grid + labels
             y = plot.bottom() - plot.height() * frac
-            p.setPen(QPen(_ink(T.RAIL, 1.0 if frac == 0 else 0.7), 1))
+            p.setPen(QPen(_ink(T.RULE, 1.0 if frac == 0 else 0.7), 1))
             p.drawLine(QPointF(plot.left(), y), QPointF(plot.right(), y))
-            p.setPen(QColor(T.FADER))
+            p.setPen(QColor(T.MUTED))
             p.drawText(QRectF(0, y - 8, self.LEFT - 10, 16), Qt.AlignRight | Qt.AlignVCenter,
                        f"{top * frac:.2g} s" if frac else "0")
         if not self.entries:
-            p.setPen(QColor(T.FADER))
+            p.setPen(QColor(T.MUTED))
             p.setFont(T.font(14))
             p.drawText(plot, Qt.AlignCenter, "Your speed shows up here after your first dictation.")
             return
@@ -247,14 +166,25 @@ class SpeedChart(QWidget):
         line = QPainterPath()
         for i, pt in enumerate(pts):
             line.moveTo(pt) if i == 0 else line.lineTo(pt)
-        pen = QPen(QColor(T.LAMP), 2)
+        if len(pts) > 1:                                      # a soft wash under the line
+            area = QPainterPath(line)
+            area.lineTo(pts[-1].x(), plot.bottom())
+            area.lineTo(pts[0].x(), plot.bottom())
+            area.closeSubpath()
+            wash = QLinearGradient(0, plot.top(), 0, plot.bottom())
+            wash.setColorAt(0.0, _ink(T.CYAN, 0.18))
+            wash.setColorAt(1.0, _ink(T.CYAN, 0.0))
+            p.setPen(Qt.NoPen)
+            p.setBrush(wash)
+            p.drawPath(area)
+        pen = QPen(QColor(T.CYAN), 2)
         pen.setJoinStyle(Qt.RoundJoin)
         p.setPen(pen)
         p.setBrush(Qt.NoBrush)
         p.drawPath(line)
         for i, pt in enumerate(pts):                          # 8px markers, 2px surface ring
-            p.setPen(QPen(QColor(T.SLATE), 2))
-            p.setBrush(QColor(T.PAPER if i == self.hover else T.LAMP))
+            p.setPen(QPen(QColor(T.PANEL), 2))
+            p.setBrush(QColor(T.TEXT if i == self.hover else T.CYAN))
             p.drawEllipse(pt, 4.5 if i == self.hover else 4, 4.5 if i == self.hover else 4)
 
     def mouseMoveEvent(self, event):
@@ -295,27 +225,27 @@ class EmptyPlot(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
         w, h = self.width(), self.height()
-        p.setPen(QPen(_ink(T.FADER, 0.45), 1))
+        p.setPen(QPen(_ink(T.MUTED, 0.45), 1))
         p.drawLine(QPointF(6, h - 6), QPointF(w - 4, h - 6))
         p.drawLine(QPointF(6, h - 6), QPointF(6, 4))
         for i in range(1, 7):
             x = 6 + (w - 10) * i / 7
             p.drawLine(QPointF(x, h - 6), QPointF(x, h - 3))
-        dash = QPen(_ink(T.FADER, 0.5), 1)
+        dash = QPen(_ink(T.MUTED, 0.5), 1)
         dash.setDashPattern([3, 3])
         p.setPen(dash)
         p.drawLine(QPointF(10, h - 14), QPointF(w - 8, 10))
         p.setPen(Qt.NoPen)
         for i, (fx, fy) in enumerate([(0.12, 0.2), (0.26, 0.38), (0.4, 0.33), (0.55, 0.6),
                                       (0.68, 0.55), (0.82, 0.8), (0.93, 0.74)]):
-            p.setBrush(_ink(T.LAMP, 0.9) if i == 5 else _ink(T.PAPER, 0.35))
+            p.setBrush(_ink(T.CYAN, 0.9) if i == 5 else _ink(T.TEXT, 0.35))
             p.drawEllipse(QPointF(8 + fx * (w - 16), h - 10 - fy * (h - 20)), 2.6, 2.6)
 
 
 # ------------------------------------------------------------------ switch
 
 class Switch(QAbstractButton):
-    """An on/off switch. Space toggles it; focus shows a paper-coloured ring."""
+    """An on/off switch. Space toggles it; focus shows a light ring."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -360,14 +290,19 @@ class Switch(QAbstractButton):
         if not self.isEnabled():
             p.setOpacity(0.35)
         track = QRectF(5, 5, 40, 20)
+        if self._pos > 0:
+            glow = QPen(_ink(T.CYAN, 0.22 * self._pos), 4)
+            p.setPen(glow)
+            p.setBrush(Qt.NoBrush)
+            p.drawRoundedRect(track, 10, 10)
         p.setPen(Qt.NoPen)
-        p.setBrush(_mix(T.RAIL, T.LAMP, self._pos))
+        p.setBrush(_mix(T.RULE, T.CYAN, self._pos))
         p.drawRoundedRect(track, 10, 10)
         knob_x = track.x() + 2 + self._pos * (track.width() - 20)
-        p.setBrush(_mix(T.PAPER, T.SLATE, self._pos))
+        p.setBrush(_mix(T.TEXT, T.INK, self._pos))
         p.drawEllipse(QRectF(knob_x, track.y() + 2, 16, 16))
         if self.hasFocus():
-            p.setPen(QPen(QColor(T.PAPER), 2))
+            p.setPen(QPen(QColor(T.TEXT), 2))
             p.setBrush(Qt.NoBrush)
             p.drawRoundedRect(track.adjusted(-3, -3, 3, 3), 13, 13)
 
@@ -375,20 +310,24 @@ class Switch(QAbstractButton):
 # ------------------------------------------------------------ status lamp
 
 STATE_COLOURS = {
-    "loading": T.FADER, "ready": T.SAGE, "listening": T.TALLY,
-    "transcribing": T.LAMP, "error": T.TALLY,
+    "loading": T.MUTED, "ready": T.MINT, "listening": T.REC,
+    "transcribing": T.CYAN, "error": T.ERROR,
     # grammar model states
-    "off": T.FADER, "starting": T.LAMP, "missing": T.TALLY, "paused": T.FADER,
+    "off": T.MUTED, "starting": T.CYAN, "missing": T.ERROR, "paused": T.MUTED,
 }
 
 
 class StatusLamp(QWidget):
-    """A lamp and a word. The word always says the state, so colour isn't the only cue."""
+    """A lamp and a word in a small chip. The word always says the state, so colour isn't
+    the only cue. chip=False draws just the lamp and word (inside other rows)."""
 
-    def __init__(self, parent=None):
+    PAD = 12
+
+    def __init__(self, parent=None, chip=True):
         super().__init__(parent)
         self.state, self.text = "loading", "Loading"
-        self.setFont(T.font(16, QFont.Weight.Medium))
+        self.chip = chip
+        self.setFont(T.font(15 if chip else 16, QFont.Weight.Medium))
 
     def set_status(self, state, text):
         self.state, self.text = state, text
@@ -399,18 +338,33 @@ class StatusLamp(QWidget):
 
     def sizeHint(self):
         fm = QFontMetrics(self.font())
-        return QSize(18 + fm.horizontalAdvance(self.text) + 2, max(24, fm.height()))
+        pad = self.PAD if self.chip else 0
+        return QSize(pad + 18 + fm.horizontalAdvance(self.text) + 2 + pad,
+                     max(32 if self.chip else 24, fm.height()))
 
     def paintEvent(self, _event):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
+        colour = QColor(STATE_COLOURS.get(self.state, T.MUTED))
+        x0 = 0
+        if self.chip:
+            body = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
+            p.setPen(QPen(_ink(T.RULE, 1.0), 1))
+            p.setBrush(_ink(T.PANEL, 0.75))
+            p.drawRoundedRect(body, body.height() / 2, body.height() / 2)
+            x0 = self.PAD
         cy = self.height() / 2
+        halo = QRadialGradient(QPointF(x0 + 5, cy), 10)
+        halo.setColorAt(0.0, _ink(colour.name(), 0.45))
+        halo.setColorAt(1.0, _ink(colour.name(), 0.0))
         p.setPen(Qt.NoPen)
-        p.setBrush(QColor(STATE_COLOURS.get(self.state, T.FADER)))
-        p.drawEllipse(QPointF(5, cy), 5, 5)
-        p.setPen(QColor(T.PAPER))
+        p.setBrush(halo)
+        p.drawEllipse(QPointF(x0 + 5, cy), 10, 10)
+        p.setBrush(colour)
+        p.drawEllipse(QPointF(x0 + 5, cy), 4.5, 4.5)
+        p.setPen(QColor(T.TEXT))
         p.setFont(self.font())
-        p.drawText(QRectF(18, 0, self.width() - 18, self.height()),
+        p.drawText(QRectF(x0 + 18, 0, self.width() - x0 - 18, self.height()),
                    Qt.AlignVCenter | Qt.AlignLeft, self.text)
 
 
@@ -427,7 +381,7 @@ def _pixmap(size, draw, dpr=2):
     return pm
 
 
-def mic_icon(bg, fg=T.SLATE, size=64):
+def mic_icon(bg, fg=T.NIGHT, size=64):
     """A microphone on a coloured disc (tray and window icon)."""
     def draw(p, s):
         k = s / 64
@@ -447,20 +401,20 @@ def mic_icon(bg, fg=T.SLATE, size=64):
 
 
 def app_icon():
-    return mic_icon(T.LAMP)
+    return mic_icon(T.CYAN)
 
 
 TRAY_COLOURS = {
-    "loading": T.FADER, "ready": T.SAGE, "listening": T.TALLY,
-    "transcribing": T.LAMP, "error": T.TALLY,
+    "loading": T.MUTED, "ready": T.MINT, "listening": T.REC,
+    "transcribing": T.CYAN, "error": T.ERROR,
 }
 
 
 def tray_icon(state):
-    return mic_icon(TRAY_COLOURS.get(state, T.FADER))
+    return mic_icon(TRAY_COLOURS.get(state, T.MUTED))
 
 
-def copy_icon(colour=T.FADER):
+def copy_icon(colour=T.MUTED):
     def draw(p, s):
         pen = QPen(QColor(colour), 1.6)
         pen.setJoinStyle(Qt.RoundJoin)
@@ -471,7 +425,7 @@ def copy_icon(colour=T.FADER):
     return QIcon(_pixmap(20, draw))
 
 
-def check_icon(colour=T.SAGE):
+def check_icon(colour=T.MINT):
     def draw(p, s):
         pen = QPen(QColor(colour), 2)
         pen.setCapStyle(Qt.RoundCap)

@@ -1,4 +1,4 @@
-﻿# Local Dictation: design notes
+# Local Dictation: design notes
 
 Written while building the UI with the `frontend-design` and `ui-ux-pro-max` skills
 (in `D:\Projects\.claude\skills`). Read this before changing the look.
@@ -8,23 +8,33 @@ Written while building the UI with the `frontend-design` and `ui-ux-pro-max` ski
 - **What it is:** a push-to-talk dictation tool. Hold a key, talk, and the words get typed wherever the cursor is.
 - **Who it's for:** one person, using it next to games (Valorant, Roblox, Minecraft), chat and schoolwork.
 - **Its main job:** prove it's hearing you, show what it heard, and stay out of the way.
-- **Direction (chosen by the user):** "studio console", a recording desk at night.
+- **Direction (chosen by the user):** "neon dusk": the minutes after sunset in a city of
+  glass. Deep blue night, a violet-to-magenta band where the sun went down, and cyan light.
+  It replaced the first direction, "studio console" (slate and amber).
 
 ## Tokens
 
 | Name | Hex | Role |
 |---|---|---|
-| Slate | `#1F2530` | window background (blue, not near-black) |
-| Console | `#282F3C` | panels, inputs |
-| Raised | `#313A49` | hover/pressed |
-| Rail | `#3B4555` | dividers, borders, switch track |
-| Paper | `#ECE6D9` | main text |
-| Fader | `#A0A8B6` | secondary text, 6.5:1 on slate |
-| Lamp | `#F2A83A` | amber: live signal, primary action, focus |
-| Lamp off | `#3F3829` | unlit meter segment |
-| Tally | `#E5534B` | red: recording, clip light |
-| Tally text | `#F07A72` | red for error text (passes 4.5:1) |
-| Sage | `#8DBE8F` | ready |
+| Ink | `#070B1F` | deepest: title bar, top of the sky |
+| Night | `#0B1230` | window background |
+| Panel | `#121B42` | cards, inputs |
+| Panel hi | `#1A2557` | hover/pressed |
+| Rule | `#28356F` | dividers, panel borders, switch track (decorative edges) |
+| Field edge | `#5268B8` | edges of inputs and buttons: 3.5:1 on Night, 3.2:1 on Panel |
+| Text | `#EEF1FF` | main text, 16:1 on Night |
+| Muted | `#9AA6D0` | secondary text, 7.6:1 on Night, 6.9:1 on Panel |
+| Dim | `#5D6898` | switched-off controls (meant to read as unavailable) |
+| Cyan | `#3EE6FF` | live signal, primary action, focus, selection (Ink text on it: 13:1) |
+| Violet | `#7B5CFF` | the sunset band; "working on it" |
+| Magenta | `#E25BD6` | the sunset band's hot edge |
+| Rec | `#FF4FB8` | recording only (the pen tip and status chip while it listens) |
+| Lavender | `#B7C8FF` | the setting sun, rims |
+| Mint | `#5BF0C2` | ready, done |
+| Error / error text | `#FF5C7A` / `#FF8A9E` | problems; never used for "recording" (text 8.2:1) |
+
+Recording and errors used to share one red. They're now separate (hot pink vs. red), so
+"it's listening" never looks like "something's wrong".
 
 **Type:** Barlow (DIN-like, from road-sign lettering, so it reads like equipment labels) for
 everything; Barlow Semi Condensed for the title and section headings. Scale in px:
@@ -32,9 +42,12 @@ everything; Barlow Semi Condensed for the title and section headings. Scale in p
 
 ## Principles
 
-- **One bold element:** the LED meter bridge (columns of amber segments, top segment red).
-  It appears in both the talk box and the app window. Everything else is flat and quiet:
-  no gradients, no shadows, a single panel (the live card).
+- **One bold element:** the chart recorder, a cyan pen line drawing your voice. It appears
+  in both the talk box and the app window. The horizon scene is the illustration around it.
+  Everything else stays flat: one panel colour, one border colour, no drop shadows.
+- **Futuristic without the clichés:** no striped synthwave sun, no chrome text, no glitch
+  effects. The future-feel comes from light: cyan rim light along the ridges, a lavender
+  rim on the talk box glass, and a faint cyan floor grid at the bottom of the window.
 - **Every state has a word as well as a colour:** Loading / Ready on GPU / Listening / Transcribing / Needs attention.
 - **Motion only answers the user:** the talk box rises in over 160 ms and fades out in 110 ms
   (leaving is quicker than arriving), the recording lamp pulses while the key is held, and switches slide.
@@ -48,10 +61,10 @@ The one memorable element. Graph paper scrolls left under a pen fixed near the r
 and the pen draws your loudness as a line, like a lab chart recorder. The talk box and the
 Dictation tab's strip both use it, so a voice looks the same everywhere in the app.
 
-- The line is amber (the lamp colour); a faint amber wash fills under it.
+- The line is cyan; a faint cyan wash fills under it.
 - The pen tip says the state, and the text beside it always says it too (colour is never
-  the only cue): red dot with a breathing halo = listening, amber ring with a sweeping arc =
-  finishing (the paper runs on flat while the pen is lifted), green check = typed,
+  the only cue): hot pink dot with a breathing halo = listening, violet ring with a lavender arc =
+  finishing (the paper runs on flat while the pen is lifted), mint check = typed,
   grey ring = heard nothing, red cross = problem.
 - A light 3-sample average and a 0.75 power curve, because raw mic levels jitter faster
   than a voice changes and quiet speech otherwise hugs the baseline.
@@ -61,7 +74,7 @@ Dictation tab's strip both use it, so a voice looks the same everywhere in the a
 
 ## Talk box (`ui/talkbox.py`)
 
-- 360脳44 px, bottom centre, never takes focus or clicks.
+- 360×44 px, bottom centre, never takes focus or clicks.
 - One line of text on the left, the pen at x = W-24. The line fades to about 15% under the
   text so words stay readable, and runs at full strength over the last ~100 px.
 - Speech text is cut from the left (you see your latest words); an error is cut from the
@@ -75,16 +88,14 @@ Dictation tab's strip both use it, so a voice looks the same everywhere in the a
 Cleanup and Settings open with a slim (84 px) slice of the horizon scene and one sentence.
 They used to repeat the tab's name as a big title, which said the same thing twice.
 
-## Background: plotting-paper art (`ui/backdrop.py`)
+## Background (`ui/backdrop.py`)
 
-- Original line art drawn in code: graph paper, a scatter plot with its fitted curve, polar
-  rings with plotted points and one amber arc, stacked signal traces, a triangle lattice with a
-  few shaded cells, nearest-neighbour constellations, histogram bars, and registration marks.
-- Each tab has its own seed, so each gets a different set of motifs, sizes and positions.
-  The art is stable (the same every time you open that tab), never animated, and cached per window size.
-- Lines sit at 3鈥?% opacity; only a few tiny amber points or arcs per tab.
-- A slate fade covers the left 70% (85% 鈫?0% opacity) so the art grows from the right and
-  bottom while the reading column stays calm. Added after a review where traces ran behind helper text.
+- Quiet on purpose, so the scene cards carry the illustration: Night deepening to Ink at the
+  top, a violet glow from the top-right corner as if the sunset were just out of frame, a few
+  faint lavender rings spreading from it, and a cyan floor grid along the bottom at 2–3%.
+- Each tab shifts the glow a little. Never animated; cached per window size.
+- It replaced scattered plotting-paper motifs (scatter plots, lattices, traces), which the
+  user found too random: the illustration now lives in one integrated scene per card.
 
 ## Cleanup tab
 

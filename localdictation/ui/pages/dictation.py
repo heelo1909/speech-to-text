@@ -146,17 +146,21 @@ class DictationPage(QWidget):
         page.addSpacing(26)
         page.addWidget(label("This session", "section"))
         page.addSpacing(10)
-        session = QHBoxLayout()
+        # One solid panel holds the numbers and the chart, so they read as one thing.
+        panel = QFrame()
+        panel.setProperty("role", "panel")
+        session = QHBoxLayout(panel)
+        session.setContentsMargins(24, 18, 16, 14)
         session.setSpacing(22)
         self.count_tile = StatTile("Dictations")
         self.words_tile = StatTile("Words")
         self.speed_tile = StatTile("Typical time")
         for tile in (self.count_tile, self.words_tile, self.speed_tile):
-            session.addWidget(tile, 0, Qt.AlignTop)
-        session.addSpacing(8)
+            session.addWidget(tile, 0, Qt.AlignVCenter)
+        session.addSpacing(4)
         self.chart = SpeedChart()
         session.addWidget(self.chart, 1)
-        page.addLayout(session)
+        page.addWidget(panel)
         self.entries = []
         self._update_stats()
 
@@ -216,7 +220,7 @@ class DictationPage(QWidget):
         elif state == "ready":
             if not self.showing_result:
                 self._show(f"Hold {self.key} and start talking.", True,
-                           "Let go when you're done. Your words get typed wherever your cursor is.")
+                           "Let go when you're done. It types wherever your cursor is.")
         elif state == "listening":
             self.showing_result = False
             self.meter.start()

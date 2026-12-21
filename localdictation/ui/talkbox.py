@@ -14,7 +14,7 @@ from PySide6.QtGui import (QBrush, QColor, QCursor, QFont, QFontMetrics, QGuiApp
 from PySide6.QtWidgets import QWidget
 
 from . import theme as T
-from .recorder import (Ticker, Trace, paint_paper, paint_pen_head,
+from .recorder import (Ticker, ink, Trace, paint_paper, paint_pen_head,
                        paint_pen_tip, paint_trace, trace_points)
 
 _user32 = ctypes.WinDLL("user32")
@@ -271,8 +271,8 @@ class TalkBox(QWidget):
     def _paint_glass(self, p):
         """Frosted slate: enough tint that light text stays readable (about 5:1) over a white
         window, thicker if Windows gave us no blur."""
-        tint = QColor(T.SLATE)
-        tint.setAlphaF(0.72 if self.glass else 0.88)
+        tint = QColor(T.INK)
+        tint.setAlphaF(0.74 if self.glass else 0.90)
         p.setPen(Qt.NoPen)
         p.setBrush(tint)
         p.drawPath(self._shape())
@@ -286,9 +286,11 @@ class TalkBox(QWidget):
         p.setPen(Qt.NoPen)
         p.setBrush(sheen)
         p.drawPath(self._shape())
+        # The rim catches the dusk: lavender along the top edge, cyan along the bottom.
         rim = QLinearGradient(0, 0, 0, self.H)
-        rim.setColorAt(0.0, QColor(255, 255, 255, 64))
-        rim.setColorAt(1.0, QColor(255, 255, 255, 16))
+        rim.setColorAt(0.0, ink(T.LAVENDER, 0.42))
+        rim.setColorAt(0.6, ink(T.VIOLET, 0.20))
+        rim.setColorAt(1.0, ink(T.CYAN, 0.30))
         p.setPen(QPen(QBrush(rim), 1))
         p.setBrush(Qt.NoBrush)
         p.drawPath(self._shape())
@@ -310,10 +312,10 @@ class TalkBox(QWidget):
         baseline, height = self.H - 8.0, self.H - 18.0
         pts = trace_points(self.trace, self.PEN_X, baseline, height, self.STEP)
         live = self.mode in ("listening", "transcribing")
-        colour = T.LAMP
+        colour = T.CYAN
         paint_trace(p, paper, pts, colour, fade_until=self.TEXT_RIGHT, dim=not live)
         if live:
-            paint_pen_head(p, self.PEN_X, 6, self.H - 6, T.PAPER)
+            paint_pen_head(p, self.PEN_X, 6, self.H - 6, T.TEXT)
         p.restore()
         self._paint_finish(p)
 
@@ -332,5 +334,5 @@ class TalkBox(QWidget):
         # A soft dark copy under the text keeps it readable over bright backgrounds.
         p.setPen(QColor(0, 0, 0, 100))
         p.drawText(area.translated(0, 1), Qt.AlignVCenter | Qt.AlignLeft, shown)
-        p.setPen(QColor(T.FADER if hint else (T.TALLY_TEXT if self.mode == "error" else T.PAPER)))
+        p.setPen(QColor(T.MUTED if hint else (T.ERROR_TEXT if self.mode == "error" else T.TEXT)))
         p.drawText(area, Qt.AlignVCenter | Qt.AlignLeft, shown)

@@ -158,26 +158,26 @@ def paint_pen_head(p, x, top, bottom, colour):
 
 def paint_pen_tip(p, c, state, pulse=1.0, sweep=0.0):
     """The pen's tip says the state (the text beside it says it too):
-    listening = red dot with a breathing halo, transcribing = amber ring with a sweeping arc,
-    done = green check, empty = grey ring, error = red cross."""
+    listening = hot pink dot with a breathing halo, transcribing = violet ring with a
+    sweeping arc, done = mint check, empty = grey ring, error = red cross."""
     if state == "listening":
-        halo = ink(T.TALLY, 0.22 * pulse)
+        halo = ink(T.REC, 0.22 * pulse)
         p.setPen(Qt.NoPen)
         p.setBrush(halo)
         p.drawEllipse(c, 7.5, 7.5)
-        p.setBrush(QColor(T.TALLY))
+        p.setBrush(QColor(T.REC))
         p.drawEllipse(c, 3.6, 3.6)
         return
     if state == "transcribing":
         p.setBrush(Qt.NoBrush)
-        p.setPen(QPen(ink(T.LAMP, 0.45), 1.2))
+        p.setPen(QPen(ink(T.VIOLET, 0.55), 1.2))
         p.drawEllipse(c, 6, 6)
-        arc = QPen(QColor(T.LAMP), 2)
+        arc = QPen(QColor(T.LAVENDER), 2)
         arc.setCapStyle(Qt.RoundCap)
         p.setPen(arc)
         p.drawArc(QRectF(c.x() - 6, c.y() - 6, 12, 12), int(-sweep * 16), 110 * 16)
         return
-    colour = {"done": T.SAGE, "error": T.TALLY}.get(state, T.FADER)
+    colour = {"done": T.MINT, "error": T.ERROR}.get(state, T.MUTED)
     p.setBrush(ink(colour, 0.16))
     p.setPen(QPen(QColor(colour), 1.4))
     p.drawEllipse(c, 7, 7)
@@ -243,7 +243,7 @@ class RecorderStrip(QWidget):
         paint_paper(p, r, scroll, minor=6, major=30, minor_alpha=6, major_alpha=13)
 
         # Time ruler: a tick every second of paper, moving with it.
-        p.setPen(QPen(ink(T.FADER, 0.55), 1))
+        p.setPen(QPen(ink(T.MUTED, 0.55), 1))
         per_second = self.STEP / 0.032
         off = scroll % per_second
         x = r.right() - (per_second - off) if off else r.right()
@@ -253,8 +253,8 @@ class RecorderStrip(QWidget):
 
         pen_x = r.right() - 2
         pts = trace_points(self.trace, pen_x, r.bottom() - 2, r.height() - 8, self.STEP)
-        paint_trace(p, r, pts, T.LAMP, dim=self.state != "listening")
+        paint_trace(p, r, pts, T.CYAN, dim=self.state != "listening")
         if self.state == "listening":
-            paint_pen_head(p, pen_x, r.top(), r.bottom(), T.PAPER)
+            paint_pen_head(p, pen_x, r.top(), r.bottom(), T.TEXT)
             tip = pts[-1] if pts else QPointF(pen_x, r.bottom() - 2)
             paint_pen_tip(p, tip, "listening")

@@ -1,8 +1,8 @@
-"""'Signal horizon': the app's illustration, drawn in code.
+"""'Signal horizon' at neon dusk: the app's illustration, drawn in code.
 
-Layered hills made of sound waves, an amber dial setting on the horizon, a plotting grid
-in perspective with the dial's light on it, a dashed trajectory with plotted points, and
-a few faint points of light. It fills a card's right side and fades into the left, where
+Layered hills made of sound waves under an electric-blue sky, a lavender dial setting into
+a violet-to-magenta band, a cyan plotting grid in perspective catching the sunset, a dashed
+trajectory with plotted points, and a few faint stars. It fills a card's right side and fades into the left, where
 text sits. The front ridge can follow the microphone level, so the scene moves when you talk.
 """
 
@@ -16,8 +16,11 @@ from PySide6.QtWidgets import QFrame
 
 from . import theme as T
 
-# Back to front: misty blue-slate fading to the darkest slate.
-RIDGES = ["#3A4458", "#30394A", "#272F3D", "#1D232D"]
+# Back to front: violet haze fading to the deepest night blue.
+RIDGES = ["#2A2C7E", "#1D2266", "#141A4C", "#0C1236"]
+SKY = ["#070B1F", "#0F1A52", "#1E33A0"]      # top, middle, just above the horizon
+LAKE = "#0A1038"
+CARD_EDGE = "#0E1638"                        # what the scene fades into on the left
 
 
 def _ink(hex_colour, alpha=1.0):
@@ -82,35 +85,50 @@ class Horizon:
         """Everything except the front ridge: sky, dial, stars, path, grid, back ridges."""
         p.setRenderHint(QPainter.Antialiasing)
         sky = QLinearGradient(0, r.top(), 0, r.bottom())
-        sky.setColorAt(0.0, QColor("#232A36"))
-        sky.setColorAt(self.horizon, QColor("#2F3440"))
-        sky.setColorAt(1.0, QColor("#1D232D"))
+        sky.setColorAt(0.0, QColor(SKY[0]))
+        sky.setColorAt(self.horizon * 0.55, QColor(SKY[1]))
+        sky.setColorAt(self.horizon, QColor(SKY[2]))
+        sky.setColorAt(1.0, QColor(RIDGES[3]))
         p.fillRect(r, sky)
+
+        # Where the sun went down: a violet band warming to magenta right at the horizon.
+        hy = r.top() + r.height() * self.horizon
+        band = QLinearGradient(0, hy - r.height() * 0.22, 0, hy)
+        band.setColorAt(0.0, _ink(T.VIOLET, 0.0))
+        band.setColorAt(0.55, _ink(T.VIOLET, 0.38))
+        band.setColorAt(1.0, _ink(T.MAGENTA, 0.80))
+        p.fillRect(QRectF(r.left(), hy - r.height() * 0.22, r.width(), r.height() * 0.22), band)
+        line = QLinearGradient(r.left(), 0, r.right(), 0)     # the last light on the horizon
+        line.setColorAt(0.0, _ink(T.MAGENTA, 0.0))
+        line.setColorAt(self.sun_x, _ink("#FFD1F4", 0.9))
+        line.setColorAt(1.0, _ink(T.MAGENTA, 0.35))
+        p.setPen(QPen(line, 1.5))
+        p.drawLine(QPointF(r.left(), hy), QPointF(r.right(), hy))
 
         sun = QPointF(r.left() + r.width() * self.sun_x, r.top() + r.height() * (self.horizon - 0.02))
         rad = r.height() * 0.34
         glow = QRadialGradient(sun, rad * 2.6)
-        glow.setColorAt(0.0, _ink(T.LAMP, 0.30))
-        glow.setColorAt(0.35, _ink(T.LAMP, 0.10))
-        glow.setColorAt(1.0, _ink(T.LAMP, 0.0))
+        glow.setColorAt(0.0, _ink(T.MAGENTA, 0.30))
+        glow.setColorAt(0.35, _ink(T.VIOLET, 0.16))
+        glow.setColorAt(1.0, _ink(T.VIOLET, 0.0))
         p.fillRect(r, glow)
 
         p.setPen(Qt.NoPen)
         for sx, sy, size in self.stars:
-            p.setBrush(_ink(T.PAPER, 0.18 + 0.12 * (size > 1.2)))
+            p.setBrush(_ink(T.TEXT, 0.22 + 0.18 * (size > 1.2)))
             p.drawEllipse(QPointF(r.left() + sx * r.width(), r.top() + sy * r.height()), size, size)
 
-        disc = QRadialGradient(sun, rad)
-        disc.setColorAt(0.0, _ink("#F7C978", 0.95))
-        disc.setColorAt(0.7, _ink(T.LAMP, 0.85))
-        disc.setColorAt(1.0, _ink(T.LAMP, 0.55))
+        disc = QLinearGradient(0, sun.y() - rad * 0.62, 0, sun.y() + rad * 0.62)
+        disc.setColorAt(0.0, _ink("#F2F5FF", 0.98))
+        disc.setColorAt(0.45, _ink(T.LAVENDER, 0.95))
+        disc.setColorAt(1.0, _ink(T.MAGENTA, 0.85))
         p.setBrush(disc)
         p.drawEllipse(sun, rad * 0.62, rad * 0.62)
         p.setBrush(Qt.NoBrush)
-        for k, alpha in ((0.82, 0.35), (1.0, 0.22), (1.22, 0.12)):          # dial rings
-            p.setPen(QPen(_ink(T.LAMP, alpha), 1))
+        for k, alpha in ((0.82, 0.40), (1.0, 0.24), (1.22, 0.12)):          # dial rings
+            p.setPen(QPen(_ink(T.LAVENDER, alpha), 1))
             p.drawEllipse(sun, rad * k, rad * k)
-        p.setPen(QPen(_ink(T.LAMP, 0.32), 1))
+        p.setPen(QPen(_ink(T.CYAN, 0.40), 1))
         for n in range(48):                                                  # dial ticks
             a = 2 * math.pi * n / 48
             inner = rad * (1.04 if n % 4 else 0.98)
@@ -139,7 +157,8 @@ class Horizon:
             pt = path.elementAt(s)
             edge.moveTo(pt.x, pt.y) if s == 0 else edge.lineTo(pt.x, pt.y)
         p.setBrush(Qt.NoBrush)
-        p.setPen(QPen(_ink(T.LAMP, 0.55) if lit else _ink("#8E9AB0", 0.22 - 0.04 * i), 1.2))
+        # Rim light along each ridge, like the sky catching a wireframe; the voice ridge glows.
+        p.setPen(QPen(_ink(T.CYAN, 0.85) if lit else _ink(T.CYAN, 0.34 - 0.06 * i), 1.2))
         p.drawPath(edge)
 
     def _paint_grid(self, p, r, sun):
@@ -150,19 +169,19 @@ class Horizon:
         clip = QPainterPath()
         clip.addRect(QRectF(r.left(), top, r.width(), bottom - top))
         p.setClipPath(clip)
-        p.fillRect(QRectF(r.left(), top, r.width(), bottom - top), QColor("#232A35"))
+        p.fillRect(QRectF(r.left(), top, r.width(), bottom - top), QColor(LAKE))
         for k in range(1, 12):                                    # rows bunch toward the horizon
             y = top + (bottom - top) * (k / 11) ** 1.8
-            p.setPen(QPen(_ink(T.LAMP, 0.10 + 0.08 * (k / 11)), 1))
+            p.setPen(QPen(_ink(T.CYAN, 0.12 + 0.12 * (k / 11)), 1))
             p.drawLine(QPointF(r.left(), y), QPointF(r.right(), y))
         for k in range(-14, 15):                                  # columns meet at the dial
             x_bottom = sun.x() + k * r.width() * 0.09
-            p.setPen(QPen(_ink(T.LAMP, 0.10), 1))
+            p.setPen(QPen(_ink(T.CYAN, 0.13), 1))
             p.drawLine(QPointF(sun.x(), top), QPointF(x_bottom, bottom + 40))
-        for k in range(6):                                        # the dial's light on the plane
+        for k in range(6):                                        # the sunset on the plane
             y = top + 6 + k * 7
             half = (r.height() * 0.2) * (1 - k / 7)
-            p.setPen(QPen(_ink("#F7C978", 0.45 - 0.06 * k), 2))
+            p.setPen(QPen(_ink(T.MAGENTA if k < 2 else T.VIOLET, 0.55 - 0.07 * k), 2))
             p.drawLine(QPointF(sun.x() - half, y), QPointF(sun.x() + half, y))
         p.restore()
 
@@ -174,22 +193,22 @@ class Horizon:
         c2 = QPointF(sun.x() - r.width() * 0.05, r.top() + r.height() * 0.02)
         path = QPainterPath(start)
         path.cubicTo(c1, c2, end)
-        pen = QPen(_ink(T.PAPER, 0.38), 1.4)
+        pen = QPen(_ink(T.TEXT, 0.38), 1.4)
         pen.setDashPattern([4, 5])
         pen.setCapStyle(Qt.RoundCap)
         p.setPen(pen)
         p.setBrush(Qt.NoBrush)
         p.drawPath(path)
-        p.setPen(QPen(_ink(T.SLATE, 1.0), 2))
+        p.setPen(QPen(_ink(T.NIGHT, 1.0), 2))
         for t in (0.18, 0.42, 0.66):
             pt = path.pointAtPercent(t)
-            p.setBrush(_ink(T.PAPER, 0.7 if t != 0.66 else 0.9))
+            p.setBrush(_ink(T.TEXT, 0.7 if t != 0.66 else 0.9))
             p.drawEllipse(pt, 3, 3)
         p.setBrush(Qt.NoBrush)
-        p.setPen(QPen(_ink(T.LAMP, 0.9), 1.4))
+        p.setPen(QPen(_ink(T.CYAN, 0.9), 1.4))
         p.drawEllipse(end, 6, 6)
         p.setPen(Qt.NoPen)
-        p.setBrush(_ink(T.LAMP, 1.0))
+        p.setBrush(_ink(T.CYAN, 1.0))
         p.drawEllipse(end, 2.4, 2.4)
 
     def paint_front(self, p, r, levels=None, lit=False):
@@ -256,8 +275,8 @@ class SceneCard(QFrame):
         p.setClipPath(shape)
         p.drawPixmap(0, 0, self._static())
         self.scene.paint_front(p, r, self.levels if self.live else None, self.lit)
-        fade_left(p, r, "#1E2430")
+        fade_left(p, r, CARD_EDGE)
         p.setClipping(False)
-        p.setPen(QPen(_ink("#FFFFFF", 0.06), 1))
+        p.setPen(QPen(_ink(T.LAVENDER, 0.14), 1))
         p.setBrush(Qt.NoBrush)
         p.drawRoundedRect(r.adjusted(0.5, 0.5, -0.5, -0.5), self.radius, self.radius)

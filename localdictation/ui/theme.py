@@ -1,4 +1,4 @@
-"""The "studio console" look: colour tokens, type, Qt stylesheet, and window chrome.
+"""The "neon dusk" look: colour tokens, type, Qt stylesheet, and window chrome.
 
 Design notes live in DESIGN.md.
 """
@@ -12,20 +12,26 @@ from ..config import ROOT
 
 ASSETS = ROOT / "assets"
 
-# Colour tokens, named for their role on a mixing desk.
-SLATE = "#1F2530"       # window background
-CONSOLE = "#282F3C"     # raised panels, inputs
-RAISED = "#313A49"      # hover and pressed surfaces
-RAIL = "#3B4555"        # dividers, borders, switch tracks
-PAPER = "#ECE6D9"       # main text
-FADER = "#A0A8B6"       # secondary text (6.5:1 on SLATE)
-LAMP = "#F2A83A"        # amber: live signal, primary action, focus
-LAMP_HOVER = "#F5B961"
-LAMP_OFF = "#3F3829"    # unlit meter segment
-TALLY = "#E5534B"       # red: recording, clipping
-TALLY_TEXT = "#F07A72"  # red that passes 4.5:1 as text on SLATE
-SAGE = "#8DBE8F"        # ready
-DISABLED = "#6E7686"    # switched-off controls (meant to read as unavailable)
+# Colour tokens: "neon dusk", the minutes after sunset in a city of glass. Deep blue night,
+# a violet-to-magenta band where the sun went down, and cyan light. Named for their role.
+INK = "#070B1F"         # deepest: title bar, the darkest sky
+NIGHT = "#0B1230"       # window background
+PANEL = "#121B42"       # cards, inputs
+PANEL_HI = "#1A2557"    # hover and pressed surfaces
+RULE = "#28356F"        # dividers, panel borders, switch tracks (decorative edges)
+FIELD_EDGE = "#5268B8"  # edges of things you type in or press (3.5:1 on NIGHT, 3.2:1 on PANEL)
+TEXT = "#EEF1FF"        # main text (16:1 on NIGHT)
+MUTED = "#9AA6D0"       # secondary text (7.4:1 on NIGHT, 6.8:1 on PANEL)
+DIM = "#5D6898"         # switched-off controls (meant to read as unavailable)
+CYAN = "#3EE6FF"        # live signal, primary action, focus, selection
+CYAN_HI = "#8AF1FF"     # hover on cyan
+VIOLET = "#7B5CFF"      # the sunset band; "working on it"
+MAGENTA = "#E25BD6"     # the sunset band's hot edge
+REC = "#FF4FB8"         # recording (the pen tip while it listens)
+LAVENDER = "#B7C8FF"    # the setting sun
+MINT = "#5BF0C2"        # ready, done
+ERROR = "#FF5C7A"       # problems (never used for "recording")
+ERROR_TEXT = "#FF8A9E"  # error text that passes 4.5:1 on NIGHT and PANEL
 
 FAMILY = "Segoe UI"           # replaced by Barlow once the font files load
 FAMILY_COND = "Segoe UI"
@@ -66,90 +72,91 @@ def font(px, weight=QFont.Weight.Normal, condensed=False, tabular=False):
 def palette():
     pal = QPalette()
     for role, colour in [
-        (QPalette.Window, SLATE), (QPalette.WindowText, PAPER),
-        (QPalette.Base, CONSOLE), (QPalette.AlternateBase, RAISED),
-        (QPalette.Text, PAPER), (QPalette.Button, CONSOLE), (QPalette.ButtonText, PAPER),
-        (QPalette.Highlight, LAMP), (QPalette.HighlightedText, SLATE),
-        (QPalette.ToolTipBase, CONSOLE), (QPalette.ToolTipText, PAPER),
-        (QPalette.PlaceholderText, FADER), (QPalette.Link, LAMP),
+        (QPalette.Window, NIGHT), (QPalette.WindowText, TEXT),
+        (QPalette.Base, PANEL), (QPalette.AlternateBase, PANEL_HI),
+        (QPalette.Text, TEXT), (QPalette.Button, PANEL), (QPalette.ButtonText, TEXT),
+        (QPalette.Highlight, CYAN), (QPalette.HighlightedText, NIGHT),
+        (QPalette.ToolTipBase, PANEL), (QPalette.ToolTipText, TEXT),
+        (QPalette.PlaceholderText, MUTED), (QPalette.Link, CYAN),
     ]:
         pal.setColor(role, QColor(colour))
     for role in (QPalette.WindowText, QPalette.Text, QPalette.ButtonText):
-        pal.setColor(QPalette.Disabled, role, QColor(DISABLED))
+        pal.setColor(QPalette.Disabled, role, QColor(DIM))
     return pal
 
 
 def stylesheet():
     chevron = (ASSETS / "ui" / "chevron-down.svg").as_posix()
     return f"""
-QToolTip {{ background: {CONSOLE}; color: {PAPER}; border: 1px solid {RAIL};
+QToolTip {{ background: {PANEL}; color: {TEXT}; border: 1px solid {RULE};
            padding: 6px 8px; font-size: 14px; }}
 
 QLabel {{ background: transparent; }}
 QLabel[role="title"] {{ font-family: "{FAMILY_COND}", "Microsoft YaHei UI"; font-size: 26px; font-weight: 600; }}
-QLabel[role="section"] {{ font-family: "{FAMILY_COND}", "Microsoft YaHei UI"; font-size: 20px; font-weight: 600; }}
+QLabel[role="section"] {{ font-family: "{FAMILY_COND}", "Microsoft YaHei UI"; font-size: 20px; font-weight: 600;
+                          letter-spacing: 0.3px; }}
 QLabel[role="bannerLead"] {{ font-family: "{FAMILY_COND}", "Microsoft YaHei UI"; font-size: 20px; font-weight: 500; }}
 QLabel[role="field"] {{ font-size: 16px; font-weight: 500; }}
-QLabel[role="muted"] {{ color: {FADER}; font-size: 14px; }}
-QLabel[role="muted"]:disabled, QLabel[role="field"]:disabled {{ color: {DISABLED}; }}
-QLabel[role="result"] {{ color: {PAPER}; font-size: 20px; }}
-QLabel[role="resultHint"] {{ color: {FADER}; font-size: 20px; }}
-QLabel[role="error"] {{ color: {TALLY_TEXT}; font-size: 14px; }}
-QLabel[role="transcript"] {{ color: {PAPER}; font-size: 26px; }}
-QLabel[role="transcriptHint"] {{ color: {FADER}; font-size: 26px; }}
+QLabel[role="muted"] {{ color: {MUTED}; font-size: 14px; }}
+QLabel[role="muted"]:disabled, QLabel[role="field"]:disabled {{ color: {DIM}; }}
+QLabel[role="result"] {{ color: {TEXT}; font-size: 20px; }}
+QLabel[role="resultHint"] {{ color: {MUTED}; font-size: 20px; }}
+QLabel[role="error"] {{ color: {ERROR_TEXT}; font-size: 14px; }}
+QLabel[role="transcript"] {{ color: {TEXT}; font-size: 26px; }}
+QLabel[role="transcriptHint"] {{ color: {MUTED}; font-size: 26px; }}
 
-QFrame#liveCard {{ background: {CONSOLE}; border-radius: 10px; }}
-QFrame[role="row"] {{ border: none; border-bottom: 1px solid {RAIL}; }}
-QFrame[role="divider"] {{ background: {RAIL}; border: none; min-height: 1px; max-height: 1px; }}
+QFrame[role="panel"] {{ background: {PANEL}; border: 1px solid {RULE}; border-radius: 14px; }}
+QFrame[role="row"] {{ border: none; border-bottom: 1px solid {RULE}; }}
+QFrame[role="divider"] {{ background: {RULE}; border: none; min-height: 1px; max-height: 1px; }}
 
-QPushButton {{ background: {CONSOLE}; color: {PAPER}; border: 1px solid {RAIL};
-              border-radius: 6px; padding: 9px 18px; font-size: 16px; font-weight: 500; }}
-QPushButton:hover {{ background: {RAISED}; }}
-QPushButton:focus {{ border: 2px solid {LAMP}; padding: 8px 17px; }}
-QPushButton[kind="primary"] {{ background: {LAMP}; color: {SLATE}; border: 1px solid {LAMP}; font-weight: 600; }}
-QPushButton[kind="primary"]:hover {{ background: {LAMP_HOVER}; }}
-QPushButton[kind="primary"]:focus {{ border: 2px solid {PAPER}; }}
-QPushButton[kind="primary"]:disabled {{ background: {CONSOLE}; border: 1px solid {RAIL}; color: {FADER}; }}
-QPushButton[kind="tab"] {{ background: transparent; color: {FADER}; border: none;
+QPushButton {{ background: {PANEL}; color: {TEXT}; border: 1px solid {FIELD_EDGE};
+              border-radius: 8px; padding: 9px 18px; font-size: 16px; font-weight: 500; }}
+QPushButton:hover {{ background: {PANEL_HI}; }}
+QPushButton:focus {{ border: 2px solid {CYAN}; padding: 8px 17px; }}
+QPushButton[kind="primary"] {{ background: {CYAN}; color: {INK}; border: 1px solid {CYAN}; font-weight: 600; }}
+QPushButton[kind="primary"]:hover {{ background: {CYAN_HI}; }}
+QPushButton[kind="primary"]:focus {{ border: 2px solid {TEXT}; }}
+QPushButton[kind="primary"]:disabled {{ background: transparent; border: 1px solid {FIELD_EDGE}; color: {DIM}; }}
+QPushButton[kind="tab"] {{ background: transparent; color: {MUTED}; border: none;
                           border-bottom: 2px solid transparent; border-radius: 0;
-                          padding: 10px 2px 9px 2px; margin-right: 24px; }}
-QPushButton[kind="tab"]:hover {{ color: {PAPER}; }}
-QPushButton[kind="tab"]:checked {{ color: {PAPER}; border-bottom: 2px solid {LAMP}; }}
-QPushButton[kind="tab"]:focus {{ background: {RAISED}; border-top-left-radius: 4px; border-top-right-radius: 4px; }}
-QPushButton[kind="ghost"] {{ background: transparent; color: {FADER}; border: 1px solid transparent;
+                          padding: 10px 2px 9px 2px; margin-right: 26px; font-weight: 500; }}
+QPushButton[kind="tab"]:hover {{ color: {TEXT}; }}
+QPushButton[kind="tab"]:checked {{ color: {TEXT}; border-bottom: 2px solid {CYAN}; }}
+QPushButton[kind="tab"]:focus {{ background: {PANEL_HI}; border-top-left-radius: 4px; border-top-right-radius: 4px; }}
+QPushButton[kind="ghost"] {{ background: transparent; color: {MUTED}; border: 1px solid transparent;
                             padding: 6px 10px; font-size: 14px; }}
-QPushButton[kind="ghost"]:hover {{ color: {PAPER}; background: {RAISED}; }}
-QPushButton[kind="ghost"]:focus {{ border: 2px solid {LAMP}; padding: 5px 9px; }}
+QPushButton[kind="ghost"]:hover {{ color: {TEXT}; background: {PANEL_HI}; }}
+QPushButton[kind="ghost"]:focus {{ border: 2px solid {CYAN}; padding: 5px 9px; }}
 QPushButton[kind="icon"] {{ background: transparent; border: 1px solid transparent; padding: 0; }}
-QPushButton[kind="icon"]:hover {{ background: {RAISED}; }}
-QPushButton[kind="icon"]:focus {{ border: 2px solid {LAMP}; }}
+QPushButton[kind="icon"]:hover {{ background: {PANEL_HI}; }}
+QPushButton[kind="icon"]:focus {{ border: 2px solid {CYAN}; }}
 
-QComboBox {{ background: {CONSOLE}; color: {PAPER}; border: 1px solid {RAIL}; border-radius: 6px;
+QComboBox {{ background: {PANEL}; color: {TEXT}; border: 1px solid {FIELD_EDGE}; border-radius: 8px;
             padding: 8px 12px; font-size: 16px; }}
-QComboBox:hover {{ border-color: {FADER}; }}
-QComboBox:focus {{ border: 2px solid {LAMP}; padding: 7px 11px; }}
+QComboBox:hover {{ border-color: {LAVENDER}; }}
+QComboBox:focus {{ border: 2px solid {CYAN}; padding: 7px 11px; }}
 QComboBox::drop-down {{ border: none; width: 32px; }}
 QComboBox::down-arrow {{ image: url("{chevron}"); width: 12px; height: 12px; }}
-QComboBox QAbstractItemView {{ background: {CONSOLE}; color: {PAPER}; border: 1px solid {RAIL};
-                               selection-background-color: {RAISED}; selection-color: {PAPER};
+QComboBox QAbstractItemView {{ background: {PANEL}; color: {TEXT}; border: 1px solid {RULE};
+                               selection-background-color: {PANEL_HI}; selection-color: {TEXT};
                                outline: 0; padding: 4px; }}
 
-QPlainTextEdit {{ background: {CONSOLE}; color: {PAPER}; border: 1px solid {RAIL}; border-radius: 6px;
+QPlainTextEdit {{ background: {PANEL}; color: {TEXT}; border: 1px solid {FIELD_EDGE}; border-radius: 8px;
                  padding: 8px 10px; font-size: 16px;
-                 selection-background-color: {LAMP}; selection-color: {SLATE}; }}
-QPlainTextEdit:focus {{ border: 2px solid {LAMP}; padding: 7px 9px; }}
+                 selection-background-color: {CYAN}; selection-color: {INK}; }}
+QPlainTextEdit:focus {{ border: 2px solid {CYAN}; padding: 7px 9px; }}
 
 QScrollArea, QScrollArea > QWidget > QWidget {{ background: transparent; border: none; }}
 QScrollBar:vertical {{ background: transparent; width: 10px; margin: 2px; }}
-QScrollBar::handle:vertical {{ background: {RAIL}; border-radius: 3px; min-height: 32px; }}
-QScrollBar::handle:vertical:hover {{ background: {FADER}; }}
+QScrollBar::handle:vertical {{ background: {RULE}; border-radius: 3px; min-height: 32px; }}
+QScrollBar::handle:vertical:hover {{ background: {MUTED}; }}
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0; }}
 QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {{ background: none; }}
 
-QMenu {{ background: {CONSOLE}; color: {PAPER}; border: 1px solid {RAIL}; padding: 4px; font-size: 14px; }}
+QMenu {{ background: {PANEL}; color: {TEXT}; border: 1px solid {RULE}; padding: 4px; font-size: 14px; }}
 QMenu::item {{ padding: 8px 28px 8px 28px; border-radius: 4px; }}
-QMenu::item:selected {{ background: {RAISED}; }}
-QMenu::separator {{ height: 1px; background: {RAIL}; margin: 4px 8px; }}
+QMenu::item:selected {{ background: {PANEL_HI}; }}
+QMenu::separator {{ height: 1px; background: {RULE}; margin: 4px 8px; }}
 """
 
 
@@ -165,13 +172,13 @@ def _colorref(hex_colour):
 
 
 def style_title_bar(widget):
-    """Dark title bar in the app's own slate (Windows 11)."""
+    """Dark title bar in the app's deepest blue (Windows 11)."""
     if not on_windows():
         return
     try:
         dwm = ctypes.WinDLL("dwmapi")
         hwnd = wintypes.HWND(int(widget.winId()))
-        for attr, value in ((20, 1), (35, _colorref(SLATE)), (36, _colorref(PAPER))):
+        for attr, value in ((20, 1), (35, _colorref(INK)), (36, _colorref(TEXT))):
             v = ctypes.c_int(value)
             dwm.DwmSetWindowAttribute(hwnd, attr, ctypes.byref(v), ctypes.sizeof(v))
     except OSError:
