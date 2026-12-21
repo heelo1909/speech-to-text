@@ -1,7 +1,8 @@
 @echo off
 rem Opens Local Dictation from source: the Electron app in desktop\, which starts the
 rem Python speech engine itself. Needs Node.js (https://nodejs.org) the first time.
-cd /d "%~dp0"
+rem (To install it like a normal app instead, run the LocalDictation-...-setup.exe next to this.)
+cd /d "%~dp0.."
 ".venv\Scripts\python.exe" -c "" >nul 2>&1
 if errorlevel 1 (
     echo Python for Local Dictation is missing or broken, so it's being rebuilt. This takes a minute.

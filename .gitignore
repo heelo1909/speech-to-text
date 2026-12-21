@@ -1,22 +1,20 @@
-# Built locally by setup.bat
+# The speech engine's own Python, built by Run\setup.bat
 .venv/
+.venv-mac/
 .python/
 
-# Whisper model, downloaded on first run (~1.6 GB)
-models/
+# Everything the app keeps while running from source: speech models (~1.6-4.5 GB), the
+# grammar model and its runtime (~4 GB), your settings, notes and logs
+data/
 
-# Portable Ollama and the grammar model, set up by setup.bat (~4 GB)
-ollama/
-llm/
-
-# Runtime files
-dictate.log
-dictate.log.*
-ollama.log
-config.tmp
-__pycache__/
-*.pyc
-
-# Packaging output
+# Built downloads. Every released version is on GitHub Releases, tagged in git.
+Run/*.exe
+Run/*.zip
+Run/*.dmg
 build/
 dist/
+
+# Caches
+__pycache__/
+*.pyc
+config.tmp

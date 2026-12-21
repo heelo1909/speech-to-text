@@ -12,7 +12,8 @@ IS_WINDOWS = sys.platform == "win32"
 if IS_WINDOWS:
     import winreg
 
-# Where things live. Running from source, everything is in the project folder. As a packaged
+# Where things live. Running from source, models, settings, notes and logs go in the project's
+# data folder (data\, kept out of git). As a packaged
 # app (PyInstaller), the program's own files are read-only and unpacked next to the exe or in a
 # temp folder, so settings, downloaded models and logs go to the user's own app-data folder.
 FROZEN = bool(getattr(sys, "frozen", False))
@@ -25,7 +26,7 @@ elif FROZEN and IS_MAC:
 elif FROZEN:
     DATA = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "LocalDictation"
 else:
-    DATA = ROOT
+    DATA = ROOT / "data"
 DATA.mkdir(parents=True, exist_ok=True)
 CONFIG_PATH = DATA / "config.toml"
 APP_NAME = "LocalDictation"

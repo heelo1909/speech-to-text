@@ -100,13 +100,14 @@ You need Windows 10/11, [uv](https://docs.astral.sh/uv/) (it installs the right 
 and [Node.js](https://nodejs.org).
 
 1. Clone this repo.
-2. Run **`setup.bat`**. It builds a self-contained Python environment for the speech engine and
+2. Run **`Run\setup.bat`**. It builds a self-contained Python environment for the speech engine and
    downloads [Ollama](https://github.com/ollama/ollama), which runs the grammar model. Nothing is
    installed system-wide.
-3. Double-click **`Start Dictation.bat`**. The first time, it installs the desktop app's parts
+3. Double-click **`Run\Start Dictation.bat`**. The first time, it installs the desktop app's parts
    with npm; then it opens the app, which starts the engine itself.
 
-Running from source, settings live in [`config.toml`](config.toml) in the project folder.
+Running from source, everything the app downloads or saves (speech models, the grammar
+model, your settings, notes and logs) lives in the `data\` folder, which git ignores.
 
 The engine also runs on its own, which is handy for testing:
 

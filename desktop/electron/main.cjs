@@ -233,7 +233,7 @@ ipcMain.on("open-log", () => {
   const data = process.env.LOCALDICTATION_HOME
     || (IS_MAC ? path.join(os.homedir(), "Library", "Application Support", "LocalDictation")
                : path.join(process.env.LOCALAPPDATA || os.homedir(), "LocalDictation"));
-  shell.openPath(path.join(app.isPackaged ? data : path.resolve(__dirname, "..", ".."), "dictate.log"));
+  shell.openPath(path.join(app.isPackaged ? data : path.resolve(__dirname, "..", "..", "data"), "dictate.log"));
 });
 
 // ------------------------------------------------------------- test capture
