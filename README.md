@@ -98,7 +98,19 @@ Speech recognition uses [faster-whisper](https://github.com/SYSTRAN/faster-whisp
 the `large-v3-turbo` model. The UI is [PySide6](https://doc.qt.io/qtforpython-6/) (Qt).
 The roadmap is in [PLAN.md](PLAN.md).
 
+## License
+
+Local Dictation is open source under the [MIT License](LICENSE): you can use, change and
+share it, as long as the license notice stays with it.
+
 ## Credits
 
+It's built on other people's work, each under its own license:
+
 - The Barlow typeface is by Jeremy Tribby, under the SIL Open Font License ([assets/fonts/OFL.txt](assets/fonts/OFL.txt)).
-- The Whisper model is by OpenAI, under the MIT license.
+- The Whisper speech models are by OpenAI, under the MIT license.
+- [faster-whisper](https://github.com/SYSTRAN/faster-whisper) and [CTranslate2](https://github.com/OpenNMT/CTranslate2) run Whisper on Windows (MIT).
+- [MLX](https://github.com/ml-explore/mlx) and MLX Whisper run it on the Apple GPU (MIT).
+- [Ollama](https://github.com/ollama/ollama) runs the grammar model (MIT); the Qwen 2.5 model is under its own license from Alibaba.
+- The UI uses [Qt for Python (PySide6)](https://doc.qt.io/qtforpython-6/), under the LGPL.
+- The Windows full download includes NVIDIA's cuBLAS and cuDNN runtime libraries, which NVIDIA allows apps to redistribute under its own license terms.
