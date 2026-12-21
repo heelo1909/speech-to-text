@@ -58,8 +58,14 @@ def main():
     ap.add_argument("--file", help="transcribe a WAV file and print it")
     ap.add_argument("--preview", metavar="DIR", help="save UI screenshots to DIR")
     ap.add_argument("--selftest", action="store_true", help=argparse.SUPPRESS)
+    ap.add_argument("--server", action="store_true",
+                    help="run only the engine, talking JSON over stdin/stdout (the desktop app uses this)")
     args = ap.parse_args()
     setup_logging(console=args.console or args.file or args.selftest or args.preview)
+
+    if args.server:
+        from localdictation.server import run as serve
+        return serve()
 
     if args.preview:
         from localdictation.ui.previews import render_previews

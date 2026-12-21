@@ -1,0 +1,26 @@
+{
+  "name": "local-dictation",
+  "version": "1.0.0",
+  "description": "Hold a key, talk, and your words get typed wherever your cursor is.",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "build:ui": "vite build",
+    "start": "vite build && electron .",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "author": "Moses (heelo1909)",
+  "license": "MIT",
+  "devDependencies": {
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "electron": "^45.8.2",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4"
+  },
+  "dependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "productName": "Local Dictation"
+}
