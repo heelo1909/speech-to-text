@@ -20,13 +20,13 @@ import urllib.error
 import urllib.request
 from ctypes import wintypes
 
-from ..config import ROOT
+from ..config import DATA
 
 log = logging.getLogger("dictate")
 
-OLLAMA_EXE = ROOT / "ollama" / "ollama.exe"
-MODELS_DIR = ROOT / "llm"
-SERVER_LOG = ROOT / "ollama.log"
+OLLAMA_EXE = DATA / "ollama" / "ollama.exe"
+MODELS_DIR = DATA / "llm"
+SERVER_LOG = DATA / "ollama.log"
 HOST = "127.0.0.1:11435"          # not Ollama's usual 11434, so it can't clash with an install
 URL = f"http://{HOST}"
 KEEP_ALIVE = "30m"                # unload from the GPU after 30 idle minutes
@@ -210,7 +210,7 @@ class Cleaner:
     def start(self, progress=lambda _msg: None):
         """Blocking. Start the server, download the model if needed, load it on the GPU."""
         if not self.installed():
-            raise RuntimeError("The grammar model isn't set up yet. Run setup.bat.")
+            raise RuntimeError("The grammar model isn't downloaded yet.")
         if not self._alive():
             env = dict(os.environ, OLLAMA_HOST=HOST, OLLAMA_MODELS=str(MODELS_DIR),
                        OLLAMA_KEEP_ALIVE=KEEP_ALIVE,
@@ -220,7 +220,7 @@ class Cleaner:
                        OLLAMA_FLASH_ATTENTION="1", OLLAMA_KV_CACHE_TYPE="q8_0")
             MODELS_DIR.mkdir(exist_ok=True)
             log_file = open(SERVER_LOG, "ab")                     # noqa: SIM115 - lives with the process
-            self.proc = subprocess.Popen([str(OLLAMA_EXE), "serve"], env=env, cwd=str(ROOT),
+            self.proc = subprocess.Popen([str(OLLAMA_EXE), "serve"], env=env, cwd=str(DATA),
                                          stdout=log_file, stderr=log_file,
                                          creationflags=subprocess.CREATE_NO_WINDOW)
             try:
@@ -359,7 +359,8 @@ class Grammar:
                 self._say("off", "Off")
             return
         if not self.make_cleaner.installed():
-            self._say("missing", "The grammar model isn't set up. Run setup.bat to add it.")
+            self._say("missing", "Not downloaded yet. It's about 3.5 GB in all, and only "
+                                 "downloads once.")
             return
         if self.cleaner is not None and self.cleaner.model != model:
             self.cleaner.stop()

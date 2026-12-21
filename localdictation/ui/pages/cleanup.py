@@ -18,6 +18,7 @@ class CleanupPage(QWidget):
 
     saved = Signal(dict)
     tryRequested = Signal(str, str)        # text, app
+    setupRequested = Signal()              # download the grammar model
 
     def __init__(self, cfg):
         super().__init__()
@@ -56,6 +57,14 @@ class CleanupPage(QWidget):
         self.status_help = label("Runs on your graphics card. Nothing you say leaves this PC.",
                                  "muted", wrap=True)
         self.form.addWidget(self.status_help)
+        self.setup_btn = button("Download the grammar model", "primary")
+        self.setup_btn.clicked.connect(self._setup)
+        self.setup_btn.hide()
+        setup_row = QHBoxLayout()
+        setup_row.setContentsMargins(0, 12, 0, 0)
+        setup_row.addWidget(self.setup_btn)
+        setup_row.addStretch()
+        self.form.addLayout(setup_row)
 
         self.form.addSpacing(30)
         self.form.addWidget(label("What gets fixed", "section"))
@@ -158,6 +167,11 @@ class CleanupPage(QWidget):
         self.saved.emit(cfg)
 
     # ---- grammar model status
+    def _setup(self):
+        self.setup_btn.setEnabled(False)
+        self.setup_btn.setText("Downloading…")
+        self.setupRequested.emit()
+
     def on_grammar(self, state, words):
         short = {"off": "Off", "starting": "Starting", "ready": "Ready", "paused": "Paused",
                  "error": "Needs attention", "missing": "Not set up"}
@@ -173,7 +187,11 @@ class CleanupPage(QWidget):
                                      "\"Fix grammar and punctuation\" below to start it.")
         else:
             self.status_help.setText(words)
-        set_role(self.status_help, "error" if state in ("error", "missing") else "muted")
+        set_role(self.status_help, "error" if state == "error" else "muted")
+        self.setup_btn.setVisible(state == "missing" or (state == "starting" and not self.setup_btn.isEnabled()))
+        if state == "missing":
+            self.setup_btn.setEnabled(True)
+            self.setup_btn.setText("Download the grammar model")
 
     # ---- try it
     def _try(self):

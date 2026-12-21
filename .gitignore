@@ -16,3 +16,7 @@ ollama.log
 config.tmp
 __pycache__/
 *.pyc
+
+# Packaging output
+build/
+dist/

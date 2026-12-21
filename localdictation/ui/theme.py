@@ -8,9 +8,9 @@ from ctypes import wintypes
 
 from PySide6.QtGui import QColor, QFont, QFontDatabase, QGuiApplication, QPalette
 
-from ..config import ROOT
+from ..config import RESOURCES
 
-ASSETS = ROOT / "assets"
+ASSETS = RESOURCES / "assets"
 
 # Colour tokens: "neon dusk", the minutes after sunset in a city of glass. Deep blue night,
 # a violet-to-magenta band where the sun went down, and cyan light. Named for their role.

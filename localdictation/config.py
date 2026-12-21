@@ -1,13 +1,26 @@
 """Settings in config.toml, plus the start-with-Windows switch."""
 
 import json
+import os
 import sys
 import tomllib
 import winreg
 from pathlib import Path
 
+# Where things live. Running from source, everything is in the project folder. As a packaged
+# app (PyInstaller), the program's own files are read-only and unpacked next to the exe or in a
+# temp folder, so settings, downloaded models and logs go to the user's own app-data folder.
+FROZEN = bool(getattr(sys, "frozen", False))
 ROOT = Path(__file__).resolve().parent.parent
-CONFIG_PATH = ROOT / "config.toml"
+RESOURCES = Path(getattr(sys, "_MEIPASS", ROOT))            # bundled read-only files (assets)
+if os.environ.get("LOCALDICTATION_HOME"):                   # tests, portable installs
+    DATA = Path(os.environ["LOCALDICTATION_HOME"])
+elif FROZEN:
+    DATA = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "LocalDictation"
+else:
+    DATA = ROOT
+DATA.mkdir(parents=True, exist_ok=True)
+CONFIG_PATH = DATA / "config.toml"
 APP_NAME = "LocalDictation"
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 
@@ -164,6 +177,8 @@ def save(cfg):
 # ------------------------------------------------------- start with Windows
 
 def startup_command():
+    if FROZEN:
+        return f'"{sys.executable}" --tray'
     pythonw = Path(sys.executable).with_name("pythonw.exe")
     return f'"{pythonw}" "{ROOT / "dictate.py"}" --tray'
 

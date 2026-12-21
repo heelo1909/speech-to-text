@@ -14,16 +14,14 @@ import logging
 import logging.handlers
 import sys
 import time
-from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
-LOG_PATH = HERE / "dictate.log"
 log = logging.getLogger("dictate")
 
 
 def setup_logging(console):
+    from localdictation.config import DATA
     log.setLevel(logging.INFO)
-    fh = logging.handlers.RotatingFileHandler(LOG_PATH, maxBytes=1_000_000,
+    fh = logging.handlers.RotatingFileHandler(DATA / "dictate.log", maxBytes=1_000_000,
                                               backupCount=1, encoding="utf-8")
     fh.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
     log.addHandler(fh)
@@ -76,7 +74,10 @@ def main():
         audio = load_wav(args.file)
         t = time.perf_counter()
         text = engine.transcribe(audio)
-        print(f"[{len(audio) / SAMPLE_RATE:.1f}s audio -> {time.perf_counter() - t:.2f}s] {text}")
+        result = f"[{len(audio) / SAMPLE_RATE:.1f}s audio -> {time.perf_counter() - t:.2f}s on {engine.speech.where}] {text}"
+        log.info("file test: %s", result)               # the packaged app has no console
+        if sys.stdout:
+            print(result)
         return 0
 
     from localdictation.app import run

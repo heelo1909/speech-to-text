@@ -108,6 +108,7 @@ def run(show_window=True, selftest=False):
     engine.gameChanged.connect(window.on_game)
     engine.tried.connect(window.cleanup.on_tried)
     window.cleanup.tryRequested.connect(engine.try_cleanup)
+    window.cleanup.setupRequested.connect(engine.setup_grammar)
     window.settingsSaved.connect(on_saved)
     app.aboutToQuit.connect(engine.shutdown)
 

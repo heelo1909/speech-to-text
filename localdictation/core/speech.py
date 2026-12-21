@@ -8,23 +8,33 @@ from pathlib import Path
 
 import numpy as np
 
-from ..config import ROOT
+from ..config import DATA, RESOURCES
 from . import denoise
 from .audio import SAMPLE_RATE
 
 log = logging.getLogger("dictate")
-MODELS_DIR = ROOT / "models"
+MODELS_DIR = DATA / "models"
+CUDA_DIR = DATA / "cuda"          # GPU libraries the small download fetches on first run
+
+
+def cuda_dirs():
+    """Folders that may hold the cuBLAS/cuDNN DLLs: bundled with the full download, fetched
+    by the small one, or pip-installed when running from source."""
+    import site
+    dirs = [RESOURCES / "cuda", CUDA_DIR]
+    try:
+        for sp in site.getsitepackages():
+            dirs += [Path(sp) / "nvidia" / sub / "bin" for sub in ("cublas", "cudnn", "cuda_nvrtc")]
+    except AttributeError:                       # frozen apps have no site-packages
+        pass
+    return [d for d in dirs if d.is_dir() and any(d.glob("*.dll"))]
 
 
 def add_cuda_dlls():
-    """Make the pip-installed cuBLAS/cuDNN DLLs findable by CTranslate2."""
-    import site
-    for sp in site.getsitepackages():
-        for sub in ("nvidia/cublas/bin", "nvidia/cudnn/bin", "nvidia/cuda_nvrtc/bin"):
-            d = Path(sp) / sub
-            if d.is_dir():
-                os.add_dll_directory(str(d))
-                os.environ["PATH"] = str(d) + os.pathsep + os.environ["PATH"]
+    """Make the cuBLAS/cuDNN DLLs findable by CTranslate2."""
+    for d in cuda_dirs():
+        os.add_dll_directory(str(d))
+        os.environ["PATH"] = str(d) + os.pathsep + os.environ["PATH"]
 
 
 def load_model(cfg):

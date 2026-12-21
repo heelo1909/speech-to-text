@@ -12,10 +12,10 @@ import winsound
 
 from PySide6.QtCore import QObject, Signal
 
-from . import games, output
+from . import downloads, games, output
 from .audio import SAMPLE_RATE, Microphone
-from .grammar import Cleaner, Grammar
-from .speech import Speech
+from .grammar import OLLAMA_EXE, Cleaner, Grammar
+from .speech import CUDA_DIR, MODELS_DIR, Speech, cuda_dirs
 from .talkkey import HANDS_FREE_MAX, KeyboardHooks, TalkKey
 from .words import WordFixer
 
@@ -84,7 +84,35 @@ class Engine(QObject):
         self._set_state("loading", "Loading the speech model")
         threading.Thread(target=self._load, daemon=True, name="model-load").start()
 
+    def _prepare_downloads(self):
+        """First run of the packaged app: fetch GPU support if this PC can use it, and say
+        when the speech model itself is about to download (it's big, and only once)."""
+        if self.cfg["device"] in ("auto", "cuda") and not cuda_dirs() and downloads.nvidia_gpu_present():
+            try:
+                downloads.fetch_gpu_support(CUDA_DIR, say=lambda w: self._set_state("loading", w))
+            except Exception:  # noqa: BLE001 - no internet, disk full...: carry on, on the CPU
+                log.exception("Couldn't download GPU support; using the CPU")
+        name = self.cfg["gpu_model"] if cuda_dirs() else self.cfg["cpu_model"]
+        if not any(MODELS_DIR.glob(f"models--*--faster-whisper-{name}")):
+            size = {"large-v3-turbo": "1.6 GB", "large-v3": "3 GB", "small.en": "0.5 GB"}.get(name, "")
+            self._set_state("loading", f"Downloading the speech model{f' ({size})' if size else ''}. "
+                                       "This happens once.")
+
+    def setup_grammar(self):
+        """Download the grammar model's runtime (the Cleanup tab's button), then start it."""
+        def run():
+            say = lambda words: self.grammarStatus.emit("starting", words)  # noqa: E731
+            try:
+                downloads.fetch_grammar_runtime(OLLAMA_EXE.parent, say=say)
+            except Exception as e:  # noqa: BLE001
+                log.exception("Grammar runtime download failed")
+                self.grammarStatus.emit("missing", f"The download didn't finish ({e}). Try again.")
+                return
+            self._update_grammar()
+        threading.Thread(target=run, daemon=True, name="grammar-setup").start()
+
     def _load(self):
+        self._prepare_downloads()
         try:
             self.speech.load(self.cfg)
         except Exception:  # noqa: BLE001
