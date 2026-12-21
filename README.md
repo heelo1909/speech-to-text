@@ -28,8 +28,8 @@ Get the latest version from the **[Releases page](https://github.com/heelo1909/s
 
 | You have | Download | Then |
 |---|---|---|
-| Windows 10 or 11 | `LocalDictation-…-windows.exe` (small, about 130 MB) | Double-click it. If you have an NVIDIA graphics card, it fetches GPU support (about 1.3 GB) the first time. |
-| Windows, and you'd rather get everything at once | `LocalDictation-…-windows-full-gpu.zip` (about 1.3 GB) | Unzip it anywhere and run `LocalDictation\LocalDictation.exe`. GPU support is already inside. |
+| Windows 10 or 11 | `LocalDictation-…-windows-setup.exe` (about 200 MB) | Double-click it to install (no admin rights needed). If you have an NVIDIA graphics card, it fetches GPU support (about 1.3 GB) the first time it starts. |
+| Windows, without installing, with everything at once | `LocalDictation-…-windows-full-gpu.zip` (about 900 MB) | Unzip it anywhere and run `Local Dictation\LocalDictation.exe`. GPU support is already inside. |
 | A Mac with an M1, M2, M3 or M4 chip | `LocalDictation-…-mac-apple-silicon.dmg` | Open it and drag **Local Dictation** into Applications. |
 
 The first launch downloads the speech model (about 1.6 GB). After that, it works offline.
@@ -94,22 +94,23 @@ Settings, downloaded models and logs live in `%LOCALAPPDATA%\LocalDictation` on 
 
 <br>
 
-You need Windows 10/11 and [uv](https://docs.astral.sh/uv/) (it installs the right Python by itself).
+You need Windows 10/11, [uv](https://docs.astral.sh/uv/) (it installs the right Python by itself)
+and [Node.js](https://nodejs.org).
 
 1. Clone this repo.
-2. Run **`setup.bat`**. It builds a self-contained Python environment in the folder and downloads
-   [Ollama](https://github.com/ollama/ollama), which runs the grammar model. Nothing is installed system-wide.
-3. Double-click **`Start Dictation.bat`**.
+2. Run **`setup.bat`**. It builds a self-contained Python environment for the speech engine and
+   downloads [Ollama](https://github.com/ollama/ollama), which runs the grammar model. Nothing is
+   installed system-wide.
+3. Double-click **`Start Dictation.bat`**. The first time, it installs the desktop app's parts
+   with npm; then it opens the app, which starts the engine itself.
 
 Running from source, settings live in [`config.toml`](config.toml) in the project folder.
-If you move the folder, `Start Dictation.bat` notices and rebuilds the environment.
+
+The engine also runs on its own, which is handy for testing:
 
 ```text
-python dictate.py                  open the app
-python dictate.py --tray           start hidden in the tray
-python dictate.py --console        also log to the console
 python dictate.py --file a.wav     transcribe a WAV file (a quick test)
-python dictate.py --preview DIR    save screenshots of every screen with sample data
+python dictate.py --server         run the engine for the desktop app (JSON over stdin/stdout)
 ```
 
 </details>
@@ -119,12 +120,13 @@ python dictate.py --preview DIR    save screenshots of every screen with sample 
 
 <br>
 
-- **Windows:** `powershell -ExecutionPolicy Bypass -File packaging\build_windows.ps1` builds
-  both Windows files into `dist\release`.
+- **Windows:** `powershell -ExecutionPolicy Bypass -File packaging\build_desktop_windows.ps1`
+  packages the engine with PyInstaller and the app with electron-builder, and puts the installer
+  and the full GPU zip in `dist\release`.
 - **Mac:** the [Build Mac app](.github/workflows/build-mac.yml) workflow builds the `.dmg` on
   GitHub's Apple Silicon machines. Before it attaches anything to a release, it checks that the
-  app draws every screen and transcribes speech on both the CPU and the Apple GPU.
-  To build on your own Mac instead, run `bash packaging/build_mac.sh`.
+  engine transcribes speech on both the CPU and the Apple GPU, and that the whole app starts and
+  draws every screen. To build on your own Mac instead, run `bash packaging/build_desktop_mac.sh`.
 
 </details>
 
@@ -133,12 +135,19 @@ python dictate.py --preview DIR    save screenshots of every screen with sample 
 
 <br>
 
-The code has two halves: `core` does the dictation with no screen at all, and `ui` is
-everything you see. `app.py` connects them. Design notes are in [DESIGN.md](DESIGN.md),
-and the roadmap is in [PLAN.md](PLAN.md).
+Two parts: a Python **speech engine** that listens, transcribes and types, and an
+**Electron + React desktop app** for everything you see. The app starts the engine and they
+talk in JSON lines over its stdin and stdout. Design notes are in [DESIGN.md](DESIGN.md).
 
 | Part | File |
 |---|---|
+| The app: windows, talk box, tray, starting the engine | `desktop/electron/main.cjs`, `engine.cjs` |
+| The main window's tabs | `desktop/src/pages/` |
+| The talk box | `desktop/src/talkbox.tsx` |
+| How the app draws your voice | `desktop/src/lib/recorder.ts` |
+| Horizon scene and background | `desktop/src/lib/scene.ts` |
+| Colours and type | `desktop/src/theme.css` |
+| The engine's JSON link to the app | `localdictation/server.py` |
 | Decides what happens when | `localdictation/core/engine.py` |
 | Hold to talk, double-tap hands-free, Esc | `localdictation/core/talkkey.py` |
 | Microphone and loudness | `localdictation/core/audio.py` |
@@ -148,13 +157,7 @@ and the roadmap is in [PLAN.md](PLAN.md).
 | First-run downloads (GPU support, grammar runtime) | `localdictation/core/downloads.py` |
 | Spotting a running game | `localdictation/core/games.py` |
 | Which app has focus, pasting, beeps | `localdictation/core/output.py` |
-| Noise reduction | `localdictation/core/denoise.py` |
-| How the app draws your voice | `localdictation/ui/recorder.py` |
-| Talk box | `localdictation/ui/talkbox.py` |
-| Main window and its tabs | `localdictation/ui/window.py`, `ui/pages/` |
-| Horizon scene and background | `localdictation/ui/scene.py`, `ui/backdrop.py` |
-| Colours, type, stylesheet | `localdictation/ui/theme.py` |
-| Settings file and start at login | `localdictation/config.py` |
+| Settings file | `localdictation/config.py` |
 
 </details>
 
@@ -171,6 +174,6 @@ It's built on other people's work, each under its own license:
 - [faster-whisper](https://github.com/SYSTRAN/faster-whisper) and [CTranslate2](https://github.com/OpenNMT/CTranslate2) run Whisper on Windows (MIT).
 - [MLX](https://github.com/ml-explore/mlx) and MLX Whisper run it on the Apple GPU (MIT).
 - [Ollama](https://github.com/ollama/ollama) runs the grammar model (MIT); the Qwen 2.5 model is under its own license from Alibaba.
-- The UI uses [Qt for Python (PySide6)](https://doc.qt.io/qtforpython-6/), under the LGPL.
+- The app is built with [Electron](https://www.electronjs.org) and [React](https://react.dev) (MIT); the engine uses [Qt for Python (PySide6)](https://doc.qt.io/qtforpython-6/) core, under the LGPL.
 - The Barlow typeface is by Jeremy Tribby, under the SIL Open Font License ([assets/fonts/OFL.txt](assets/fonts/OFL.txt)).
 - The Windows full download includes NVIDIA's cuBLAS and cuDNN runtime libraries, which NVIDIA allows apps to redistribute under its own license terms.

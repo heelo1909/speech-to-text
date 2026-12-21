@@ -1,12 +1,11 @@
-"""Local Dictation: hold a key, talk, and your words get typed where your cursor is.
+"""Local Dictation's speech engine. The desktop app (desktop/, Electron) starts it for you.
 
 Usage:
-    pythonw dictate.py                  open the app
-    pythonw dictate.py --tray           start hidden in the tray (used by Start with Windows)
-    python  dictate.py --console        also print what's happening to this console
-    python  dictate.py --file a.wav     transcribe a 16-bit WAV file and print it (test)
-    python  dictate.py --preview DIR    save screenshots of the UI with sample data (test)
-    python  dictate.py --selftest       start, load the model, flash the talk box, quit (test)
+    python dictate.py --server          run the engine for the desktop app (JSON over stdin/stdout)
+    python dictate.py --file a.wav      transcribe a 16-bit WAV file and print it (a quick test)
+    python dictate.py --file a.wav --console   ...and show the log as it goes
+
+To open the app from source, run "Start Dictation.bat" (Windows).
 """
 
 import argparse
@@ -53,23 +52,16 @@ def load_wav(path):
 def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--tray", action="store_true", help="start hidden in the tray")
     ap.add_argument("--console", action="store_true", help="also log to this console")
     ap.add_argument("--file", help="transcribe a WAV file and print it")
-    ap.add_argument("--preview", metavar="DIR", help="save UI screenshots to DIR")
-    ap.add_argument("--selftest", action="store_true", help=argparse.SUPPRESS)
     ap.add_argument("--server", action="store_true",
                     help="run only the engine, talking JSON over stdin/stdout (the desktop app uses this)")
     args = ap.parse_args()
-    setup_logging(console=args.console or args.file or args.selftest or args.preview)
+    setup_logging(console=args.console or bool(args.file))
 
     if args.server:
         from localdictation.server import run as serve
         return serve()
-
-    if args.preview:
-        from localdictation.ui.previews import render_previews
-        return render_previews(args.preview)
 
     if args.file:
         from localdictation import config
@@ -86,8 +78,8 @@ def main():
             print(result)
         return 0
 
-    from localdictation.app import run
-    return run(show_window=not args.tray, selftest=args.selftest)
+    ap.print_help()
+    return 1
 
 
 if __name__ == "__main__":

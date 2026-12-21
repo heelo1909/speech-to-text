@@ -55,7 +55,7 @@ everything; Barlow Semi Condensed for the title and section headings. Scale in p
 - **The talk box never takes focus or clicks** (Qt flags plus WS_EX_NOACTIVATE/TRANSPARENT).
   `--selftest` checks this.
 
-## The chart recorder: how this app draws your voice (`ui/recorder.py`)
+## The chart recorder: how this app draws your voice (`desktop/src/lib/recorder.ts`)
 
 The one memorable element. Graph paper scrolls left under a pen fixed near the right edge,
 and the pen draws your loudness as a line, like a lab chart recorder. The talk box and the
@@ -69,10 +69,10 @@ Dictation tab's strip both use it, so a voice looks the same everywhere in the a
 - A light 3-sample average and a 0.75 power curve, because raw mic levels jitter faster
   than a voice changes and quiet speech otherwise hugs the baseline.
 - Smooth scrolling: between mic levels (every 32 ms) the paper slides by a fraction of a
-  step, repainted by a precise 16 ms timer (~63 fps, under 1.3 ms a frame). With Windows
+  step, repainted every animation frame (~63 fps, under 1.3 ms a frame). With Windows
   animation effects off, the paper only advances with each level and nothing breathes.
 
-## Talk box (`ui/talkbox.py`)
+## Talk box (`desktop/src/talkbox.tsx`)
 
 - 360×44 px, bottom centre, never takes focus or clicks.
 - One line of text on the left, the pen at x = W-24. The line fades to about 15% under the
@@ -88,7 +88,7 @@ Dictation tab's strip both use it, so a voice looks the same everywhere in the a
 Cleanup and Settings open with a slim (84 px) slice of the horizon scene and one sentence.
 They used to repeat the tab's name as a big title, which said the same thing twice.
 
-## Background (`ui/backdrop.py`)
+## Background (`paintBackdrop` in `desktop/src/lib/scene.ts`)
 
 - Quiet on purpose, so the scene cards carry the illustration: Night deepening to Ink at the
   top, a violet glow from the top-right corner as if the sunset were just out of frame, a few
