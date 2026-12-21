@@ -49,6 +49,7 @@ The first launch downloads the speech model (about 1.6 GB). After that, it works
 - **Grammar cleanup (optional).** A small local AI model fixes punctuation and capitals, drops the "um"s, and keeps only your correction when you say "at 3, no wait, 4". It leaves your slang alone, and writes casually in Discord but in full sentences in Word.
 - **Names spelled right.** Over 100 brand and game names and 600 countries, capitals and cities, plus your own word list for friends' names, your town, or anything it mishears.
 - **Game mode.** While VALORANT, Roblox or Minecraft is running, the grammar model steps aside to free about 2 GB of graphics memory, and comes back when you close the game.
+- **Voice notes.** Hold Shift with your hotkey and what you say goes into a note instead of being typed. The Notes tab keeps them (saved on your computer, still there tomorrow) with search, editing, and a one-click tidy-up by the grammar model.
 - **History.** Everything you dictated this session, with a copy button and how long each one took. It's kept in memory only, never written to disk.
 
 <div align="center">
@@ -80,6 +81,7 @@ need them, and its history is cleared when you quit.
 |---|---|
 | Dictate | Hold the hotkey, talk, let go |
 | Dictate something long | Double-tap the hotkey, talk, tap it again |
+| Take a note instead | Hold **Shift** with the hotkey; it lands in the **Notes** tab |
 | Open the window | Click the microphone icon in the tray (Windows) or menu bar (Mac) |
 | Keep it running | Close the window; it stays in the tray or menu bar |
 | Start it automatically | Settings → **Start with Windows** (or at login on a Mac) |
@@ -155,6 +157,7 @@ talk in JSON lines over its stdin and stdout. Design notes are in [DESIGN.md](DE
 | Brand, place and your own word fixes | `localdictation/core/words.py`, `vocab.py`, `places.py` |
 | Grammar model and its safety checks | `localdictation/core/grammar.py` |
 | First-run downloads (GPU support, grammar runtime) | `localdictation/core/downloads.py` |
+| Voice notes, saved on this computer | `localdictation/core/notes.py`, `desktop/src/pages/Notes.tsx` |
 | Spotting a running game | `localdictation/core/games.py` |
 | Which app has focus, pasting, beeps | `localdictation/core/output.py` |
 | Settings file | `localdictation/config.py` |

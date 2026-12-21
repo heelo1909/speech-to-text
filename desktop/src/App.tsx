@@ -3,10 +3,11 @@ import { AppMark, StatusChip } from "./components/bits";
 import { Backdrop } from "./components/canvases";
 import { CleanupPage } from "./pages/Cleanup";
 import { DictationPage } from "./pages/Dictation";
+import { NotesPage } from "./pages/Notes";
 import { SettingsPage } from "./pages/Settings";
 import { useEngine } from "./lib/store";
 
-const TABS = ["Dictation", "Cleanup", "Settings"];
+const TABS = ["Dictation", "Notes", "Cleanup", "Settings"];
 const WORDS: Record<string, string> = { loading: "Loading", error: "Needs attention" };
 
 export function App() {
@@ -35,7 +36,8 @@ export function App() {
           tab === 0 ? <DictationPage view={view} keyName={keyName} clearHistory={clearHistory} />
                     : <p className="muted waiting">Waiting for the speech engine to start…</p>
         ) : tab === 0 ? <DictationPage view={view} keyName={keyName} clearHistory={clearHistory} />
-          : tab === 1 ? <CleanupPage view={view} />
+          : tab === 1 ? <NotesPage view={view} keyName={keyName} />
+          : tab === 2 ? <CleanupPage view={view} />
           : <SettingsPage view={view} />}
       </main>
     </div>

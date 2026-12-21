@@ -20,7 +20,7 @@ async function capture({ dir, mainWin, talkWin, sendTalk, showTalk, injectHistor
   await wait(600);
   await save(mainWin, "2-dictation-history");
 
-  for (const [i, name] of [[1, "3-cleanup"], [2, "4-settings"]]) {
+  for (const [i, name] of [[1, "3b-notes"], [2, "3-cleanup"], [3, "4-settings"]]) {
     await mainWin.webContents.executeJavaScript(`document.querySelectorAll('.tab')[${i}].click()`);
     await wait(700);
     await save(mainWin, name);

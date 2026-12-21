@@ -101,7 +101,8 @@ function TalkBox() {
           st.feed = window.setInterval(() => st.trace.push(0), 32);   // the pen lifts; paper runs on
           animate(true); break;
         case "done":
-          stopFeed(); st.mode = m.text ? "done" : "empty"; st.text = m.text;
+          stopFeed(); st.mode = m.text ? "done" : "empty";
+          st.text = m.text && m.note ? `Saved to Notes: ${m.text}` : m.text;
           animate(false); hideLater(m.text ? 1400 : 1600); break;
         case "error":
           stopFeed(); st.mode = "error"; st.text = m.text;

@@ -14,7 +14,9 @@ from PySide6.QtCore import QObject, Signal
 
 from . import downloads, games, output
 from .audio import SAMPLE_RATE, Microphone
+from ..config import DATA
 from .grammar import OLLAMA_EXE, Cleaner, Grammar
+from .notes import Notes
 from .speech import CUDA_DIR, MODELS_DIR, Speech, cuda_dirs
 from .talkkey import HANDS_FREE_MAX, TalkKey, make_hooks
 from .words import WordFixer
@@ -35,6 +37,8 @@ class Engine(QObject):
     grammarStatus = Signal(str, str)    # off / paused / starting / ready / error / missing, words
     tried = Signal(dict)                # result of try_cleanup(): {raw, text, changed, latency}
     gameChanged = Signal(str)           # name of the running game, or ''
+    notesChanged = Signal(list)         # all notes, newest first
+    noteProblem = Signal(str)           # a note action that couldn't be done, in words
 
     def __init__(self, cfg, make_cleaner=Cleaner, microphone=None, speech=None,
                  paste=output.paste_text, focused_app=output.foreground_app,
@@ -48,6 +52,8 @@ class Engine(QObject):
         self.key = TalkKey(self._start_recording, self._finish_recording, self._cancel_recording)
         self.hooks = make_hooks(self.key)
         self.paste, self.focused_app, self.find_game = paste, focused_app, find_game
+        self.notes = Notes(DATA / "notes.json")
+        self.note_recording = False
         self.state = "loading"
         self.game = ""
         self.session = 0
@@ -189,12 +195,14 @@ class Engine(QObject):
                                      "or pick another one in Settings.")
             return False
         self.session += 1
+        self.note_recording = self.key.note
         self._beep(880)
         if hands_free:
             self.hooks.watch_escape(True)
             threading.Thread(target=self._hands_free_limit, args=(self.session,),
                              daemon=True, name="hands-free-limit").start()
-        self._set_state("listening", "Hands-free" if hands_free else "Listening")
+        mode = "Hands-free" if hands_free else "Listening"
+        self._set_state("listening", f"{mode} · note" if self.note_recording else mode)
         if self.cfg["live_preview"]:
             threading.Thread(target=self._preview_loop, args=(self.session,),
                              daemon=True, name="preview").start()
@@ -208,7 +216,7 @@ class Engine(QObject):
             self._ready()                               # a tap, or nothing said
             return
         self._set_state("transcribing", "Transcribing")
-        self.jobs.put(audio)
+        self.jobs.put((audio, self.note_recording))
 
     def _cancel_recording(self):
         self.hooks.watch_escape(False)
@@ -272,10 +280,10 @@ class Engine(QObject):
 
     def _worker(self):
         while True:
-            audio = self.jobs.get()
-            self._handle(audio)
+            audio, note = self.jobs.get()
+            self._handle(audio, note)
 
-    def _handle(self, audio):
+    def _handle(self, audio, note=False):
         seconds = len(audio) / SAMPLE_RATE
         started = time.perf_counter()
         try:
@@ -285,21 +293,53 @@ class Engine(QObject):
             self._set_state("error", "Transcription failed. Open the log file for details.")
             return
         heard = time.perf_counter() - started
-        app = self.focused_app() if raw else ""
+        app = "notes" if note else (self.focused_app() if raw else "")
         text, fixed = raw, False
         if raw and self.cfg["grammar"] and self.grammar.ready:
             self._set_state("transcribing", "Fixing grammar")
             text, fixed = self._polish(raw, app)
         latency = time.perf_counter() - started
-        if text:
+        if text and note:
+            self.notes.add(text, raw=raw, grammar=fixed, seconds=seconds)
+            self.notesChanged.emit(self.notes.all())
+            log.info("%.1fs audio -> note, %d chars", seconds, len(text))
+        elif text:
             self.paste(text + (" " if self.cfg["trailing_space"] else ""))
             log.info("%.1fs audio -> %.2fs speech + %.2fs grammar%s, %d chars", seconds, heard,
                      latency - heard, "" if fixed else " (unchanged)", len(text))
         else:
             log.info("%.1fs audio: heard nothing", seconds)
         self.dictated.emit({"text": text, "raw": raw, "grammar": fixed, "seconds": seconds,
-                            "latency": latency, "app": app, "time": time.time()})
+                            "latency": latency, "app": app, "time": time.time(), "note": note})
         self._ready()
+
+    # ------------------------------------------------------------------- notes
+    def note_update(self, note_id, text):
+        if self.notes.update(note_id, text.strip()) is not None:
+            self.notesChanged.emit(self.notes.all())
+
+    def note_delete(self, note_id):
+        if self.notes.delete(note_id):
+            self.notesChanged.emit(self.notes.all())
+
+    def note_tidy(self, note_id):
+        """Run a note through names, corrections and the grammar model."""
+        def run():
+            note = self.notes.get(note_id)
+            if note is None:
+                return
+            if not (self.cfg["grammar"] and self.grammar.ready):
+                self.noteProblem.emit("Tidying needs the grammar model. Turn it on in the "
+                                      "Cleanup tab, or wait until it says Ready.")
+                self.notesChanged.emit(self.notes.all())
+                return
+            cleaned, changed = self._polish(self.words.fix(note["text"]), "notes")
+            if changed and cleaned != note["text"]:
+                self.notes.update(note_id, cleaned, grammar=True)
+            else:
+                self.noteProblem.emit("That note already reads well, so it was left as it is.")
+            self.notesChanged.emit(self.notes.all())
+        threading.Thread(target=run, daemon=True, name="note-tidy").start()
 
     # ------------------------------------------------------------------ status
     def _set_state(self, state, detail=""):

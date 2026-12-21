@@ -32,13 +32,15 @@ class TalkKey:
         self.blocked = lambda: False        # e.g. "a game is running and dictation is off"
         self.recording = False
         self.hands_free = False
+        self.note = False                   # this recording goes to Notes (Shift was held)
         self._down = False                  # Windows repeats a held key's press
         self._pressed_at = 0.0
         self._last_tap = -1.0               # when the last tap ended
         self._swallow_up = False            # the press that began or ended hands-free
         self._lock = threading.Lock()
 
-    def down(self):
+    def down(self, note=False):
+        """The key went down. note=True when Shift is held too: dictate into a note."""
         with self._lock:
             if self._down:
                 return
@@ -53,6 +55,7 @@ class TalkKey:
             double = self.hands_free_enabled and now - self._last_tap < DOUBLE_TAP
             self._last_tap = -1.0
             self._pressed_at = now
+            self.note = note
             if not self._start(double):
                 return
             self.recording = True
@@ -110,10 +113,21 @@ class KeyboardHooks:
         # A toggle key used to talk is kept from Windows, so holding Caps Lock leaves caps off.
         suppress = key in TOGGLE_KEYS
         self._key_hooks = [
-            keyboard.on_press_key(key, lambda _e: self.talk_key.down(), suppress=suppress),
+            keyboard.on_press_key(key, lambda _e: self.talk_key.down(note=self._shift_held()),
+                                  suppress=suppress),
             keyboard.on_release_key(key, lambda _e: self.talk_key.up(), suppress=suppress),
         ]
         self.key = key
+
+    def _shift_held(self):
+        """Shift + hotkey dictates into a note. (If the hotkey is itself a Shift key, the
+        other Shift counts.)"""
+        import keyboard
+        if self.key == "right shift":
+            return keyboard.is_pressed("left shift")
+        if self.key == "left shift":
+            return keyboard.is_pressed("right shift")
+        return keyboard.is_pressed("shift")
 
     def unbind(self):
         import keyboard
@@ -161,6 +175,7 @@ class MacHooks:
         self._target = None
         self._escape = False
         self._listener = None
+        self._shift = set()
 
     def _resolve(self, name):
         from pynput.keyboard import Key
@@ -181,12 +196,15 @@ class MacHooks:
 
     def _on_press(self, k):
         from pynput.keyboard import Key
+        if k in (Key.shift, Key.shift_l, Key.shift_r) and k != self._target:
+            self._shift.add(k)
         if k == self._target:
-            self.talk_key.down()
+            self.talk_key.down(note=bool(self._shift))
         elif self._escape and k == Key.esc:
             self.talk_key.escape()
 
     def _on_release(self, k):
+        self._shift.discard(k)
         if k == self._target:
             self.talk_key.up()
 

@@ -74,6 +74,8 @@ def run():
     engine.grammarStatus.connect(lambda s, w: pipe.send({"type": "grammar", "state": s, "words": w}))
     engine.tried.connect(lambda r: pipe.send({"type": "tried", "result": r}))
     engine.gameChanged.connect(lambda n: pipe.send({"type": "game", "name": n}))
+    engine.notesChanged.connect(lambda notes: pipe.send({"type": "notes", "notes": notes}))
+    engine.noteProblem.connect(lambda words: pipe.send({"type": "noteProblem", "words": words}))
 
     def on_command(msg):
         cmd = msg.get("cmd")
@@ -91,6 +93,12 @@ def run():
             engine.try_cleanup(msg.get("text", ""), msg.get("app", ""))
         elif cmd == "setupGrammar":
             engine.setup_grammar()
+        elif cmd == "noteUpdate":
+            engine.note_update(str(msg.get("id", "")), str(msg.get("text", "")))
+        elif cmd == "noteDelete":
+            engine.note_delete(str(msg.get("id", "")))
+        elif cmd == "noteTidy":
+            engine.note_tidy(str(msg.get("id", "")))
         elif cmd == "quit":
             app.quit()
         else:
@@ -102,7 +110,7 @@ def run():
     pipe.send({"type": "hello", "version": __version__, "platform": sys.platform,
                "cfg": cfg, "microphones": list_microphones(),
                "keyNames": {k: config.pretty_key(k) for k in config.KEY_NAMES},
-               "isMac": config.IS_MAC})
+               "isMac": config.IS_MAC, "notes": engine.notes.all()})
     threading.Thread(target=pipe.listen, daemon=True, name="pipe").start()
     engine.start()
     log.info("Engine running for the desktop app (pid %d)", os.getpid())

@@ -16,12 +16,13 @@ export interface View extends Snapshot {
   tried: { raw: string; text: string; changed: boolean; latency: number } | null;
   saveError: string;
   savedAt: number;
+  noteProblem: { words: string; at: number } | null;
 }
 
 const EMPTY: View = {
   hello: null, cfg: null, state: { state: "loading", detail: "Starting the speech engine" },
   grammar: { state: "off", words: "Off" }, game: "", history: [], startup: false,
-  partial: "", tried: null, saveError: "", savedAt: 0,
+  partial: "", tried: null, saveError: "", savedAt: 0, notes: [], noteProblem: null,
 };
 
 type Action = { kind: "snapshot"; snap: Snapshot } | { kind: "msg"; msg: EngineMessage } | { kind: "clear" };
@@ -31,7 +32,9 @@ function reduce(v: View, a: Action): View {
   if (a.kind === "clear") return { ...v, history: [] };
   const m = a.msg;
   switch (m.type) {
-    case "hello": return { ...v, hello: m, cfg: m.cfg };
+    case "hello": return { ...v, hello: m, cfg: m.cfg, notes: m.notes ?? v.notes };
+    case "notes": return { ...v, notes: m.notes };
+    case "noteProblem": return { ...v, noteProblem: { words: m.words, at: Date.now() } };
     case "state": return { ...v, state: { state: m.state, detail: m.detail },
                            partial: m.state === "listening" ? "" : v.partial };
     case "partial": return { ...v, partial: m.text };
@@ -82,6 +85,7 @@ export function friendlyApp(stem: string): string {
 }
 
 export function typedNote(e: Entry): string {
+  if (e.note) return `Saved to Notes in ${e.latency.toFixed(2)} s` + (e.grammar ? ", grammar fixed" : "");
   const app = friendlyApp(e.app);
   const note = app ? `Typed into ${app} in ${e.latency.toFixed(2)} s` : `Typed in ${e.latency.toFixed(2)} s`;
   return note + (e.grammar ? ", grammar fixed" : "");

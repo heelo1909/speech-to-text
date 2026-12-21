@@ -29,7 +29,18 @@ export interface Settings {
   replacements: Record<string, string>;
 }
 
+export interface Note {
+  id: string;
+  text: string;
+  raw: string;
+  grammar: boolean;
+  seconds: number;
+  created: number;
+  edited: number | null;
+}
+
 export interface Entry {
+  note?: boolean;
   text: string;
   raw: string;
   grammar: boolean;
@@ -46,6 +57,7 @@ export interface Hello {
   microphones: string[];
   keyNames: Record<string, string>;
   isMac: boolean;
+  notes: Note[];
 }
 
 export interface Snapshot {
@@ -56,6 +68,7 @@ export interface Snapshot {
   game: string;
   history: Entry[];
   startup: boolean;
+  notes: Note[];
 }
 
 export type EngineMessage =
@@ -69,14 +82,16 @@ export type EngineMessage =
   | { type: "game"; name: string }
   | { type: "saved"; cfg: Settings }
   | { type: "error"; message: string; about?: string }
-  | { type: "startup"; on: boolean };
+  | { type: "startup"; on: boolean }
+  | { type: "notes"; notes: Note[] }
+  | { type: "noteProblem"; words: string };
 
 export type TalkMessage =
-  | { type: "begin"; hint: string }
+  | { type: "begin"; hint: string; note?: boolean }
   | { type: "level"; value: number }
   | { type: "partial"; text: string }
   | { type: "transcribing" }
-  | { type: "done"; text: string }
+  | { type: "done"; text: string; note?: boolean }
   | { type: "error"; text: string }
   | { type: "cancel" }
   | { type: "dismiss" };
@@ -87,6 +102,9 @@ interface Bridge {
   apply(cfg: Partial<Settings>): void;
   tryCleanup(text: string, app: string): void;
   setupGrammar(): void;
+  noteUpdate(id: string, text: string): void;
+  noteDelete(id: string): void;
+  noteTidy(id: string): void;
   setStartup(on: boolean): Promise<boolean>;
   clearHistory(): void;
   copy(text: string): void;

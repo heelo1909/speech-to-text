@@ -26,7 +26,7 @@ let talkMode = "hidden";
 // The latest of everything, so a window that opens (or reloads) late can catch up.
 const snap = {
   hello: null, cfg: null, state: { state: "loading", detail: "Starting the speech engine" },
-  grammar: { state: "off", words: "Off" }, game: "", history: [], startup: false,
+  grammar: { state: "off", words: "Off" }, game: "", history: [], startup: false, notes: [],
 };
 
 if (!app.requestSingleInstanceLock()) {
@@ -55,6 +55,10 @@ function onEngine(msg) {
     case "hello":
       snap.hello = msg;
       snap.cfg = msg.cfg;
+      snap.notes = msg.notes || [];
+      break;
+    case "notes":
+      snap.notes = msg.notes;
       break;
     case "saved":
       snap.cfg = msg.cfg;
@@ -81,7 +85,7 @@ function onEngine(msg) {
       break;
     case "dictated":
       snap.history = [msg.entry, ...snap.history].slice(0, MAX_HISTORY);
-      talk({ type: "done", text: msg.entry.text });
+      talk({ type: "done", text: msg.entry.text, note: Boolean(msg.entry.note) });
       break;
   }
   mainWin?.webContents.send("engine", msg);
@@ -91,7 +95,9 @@ function onState(state, detail) {
   if (!snap.cfg?.show_talk_box) return;
   if (state === "listening") {
     const key = snap.hello?.keyNames?.[snap.cfg.hotkey] || snap.cfg.hotkey;
-    showTalk({ type: "begin", hint: detail === "Hands-free" ? `Hands-free · tap ${key}` : "Listening" });
+    const note = detail.endsWith("· note");
+    const hint = detail.startsWith("Hands-free") ? `Hands-free · tap ${key}` : "Listening";
+    showTalk({ type: "begin", hint: note ? `Note · ${hint.toLowerCase()}` : hint, note });
   } else if (state === "transcribing") {
     talk({ type: "transcribing" });
   } else if (state === "ready" && (talkMode === "listening" || talkMode === "transcribing")) {
