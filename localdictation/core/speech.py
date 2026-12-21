@@ -32,6 +32,8 @@ def cuda_dirs():
 
 def add_cuda_dlls():
     """Make the cuBLAS/cuDNN DLLs findable by CTranslate2."""
+    if not hasattr(os, "add_dll_directory"):     # not Windows: no CUDA here
+        return
     for d in cuda_dirs():
         os.add_dll_directory(str(d))
         os.environ["PATH"] = str(d) + os.pathsep + os.environ["PATH"]

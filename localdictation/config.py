@@ -1,11 +1,16 @@
-"""Settings in config.toml, plus the start-with-Windows switch."""
+"""Settings in config.toml, plus the start-at-login switch (Windows and macOS)."""
 
 import json
 import os
+import plistlib
 import sys
 import tomllib
-import winreg
 from pathlib import Path
+
+IS_MAC = sys.platform == "darwin"
+IS_WINDOWS = sys.platform == "win32"
+if IS_WINDOWS:
+    import winreg
 
 # Where things live. Running from source, everything is in the project folder. As a packaged
 # app (PyInstaller), the program's own files are read-only and unpacked next to the exe or in a
@@ -15,6 +20,8 @@ ROOT = Path(__file__).resolve().parent.parent
 RESOURCES = Path(getattr(sys, "_MEIPASS", ROOT))            # bundled read-only files (assets)
 if os.environ.get("LOCALDICTATION_HOME"):                   # tests, portable installs
     DATA = Path(os.environ["LOCALDICTATION_HOME"])
+elif FROZEN and IS_MAC:
+    DATA = Path.home() / "Library" / "Application Support" / "LocalDictation"
 elif FROZEN:
     DATA = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "LocalDictation"
 else:
@@ -23,13 +30,16 @@ DATA.mkdir(parents=True, exist_ok=True)
 CONFIG_PATH = DATA / "config.toml"
 APP_NAME = "LocalDictation"
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
+LAUNCH_AGENT = Path.home() / "Library" / "LaunchAgents" / "com.localdictation.app.plist"
 
 DEFAULTS = {
-    "hotkey": "right ctrl",
+    # MacBooks have no right Ctrl key, so Macs default to the right Option key.
+    "hotkey": "right alt" if IS_MAC else "right ctrl",
     "microphone": "",
     "device": "auto",
     "gpu_model": "large-v3-turbo",
-    "cpu_model": "small.en",
+    # Macs run Whisper on the CPU; an M-series chip handles the full turbo model well.
+    "cpu_model": "large-v3-turbo" if IS_MAC else "small.en",
     "language": "en",
     "show_talk_box": True,
     "live_preview": True,
@@ -52,8 +62,9 @@ DEFAULTS = {
 
 KEY_NAMES = {
     "right ctrl": "Right Ctrl", "left ctrl": "Left Ctrl", "ctrl": "Ctrl",
-    "right alt": "Right Alt", "right shift": "Right Shift", "caps lock": "Caps Lock",
-    "scroll lock": "Scroll Lock", "pause": "Pause", "insert": "Insert",
+    "right alt": "Right Option" if IS_MAC else "Right Alt", "right shift": "Right Shift",
+    "caps lock": "Caps Lock", "scroll lock": "Scroll Lock", "pause": "Pause", "insert": "Insert",
+    "right cmd": "Right Command",
 }
 
 
@@ -174,7 +185,7 @@ def save(cfg):
     tmp.replace(CONFIG_PATH)
 
 
-# ------------------------------------------------------- start with Windows
+# ------------------------------------------------------- start at login
 
 def startup_command():
     if FROZEN:
@@ -183,7 +194,16 @@ def startup_command():
     return f'"{pythonw}" "{ROOT / "dictate.py"}" --tray'
 
 
+def _mac_program():
+    """What launchd should run: the app's own executable, or Python and the script."""
+    if FROZEN:
+        return [sys.executable, "--tray"]
+    return [sys.executable, str(ROOT / "dictate.py"), "--tray"]
+
+
 def startup_enabled():
+    if IS_MAC:
+        return LAUNCH_AGENT.exists()
     try:
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as k:
             winreg.QueryValueEx(k, APP_NAME)
@@ -193,6 +213,16 @@ def startup_enabled():
 
 
 def set_startup(on):
+    if IS_MAC:
+        # A per-user LaunchAgent: macOS starts it at login, no admin rights needed.
+        if on:
+            LAUNCH_AGENT.parent.mkdir(parents=True, exist_ok=True)
+            LAUNCH_AGENT.write_bytes(plistlib.dumps({
+                "Label": "com.localdictation.app", "ProgramArguments": _mac_program(),
+                "RunAtLoad": True, "ProcessType": "Interactive"}))
+        else:
+            LAUNCH_AGENT.unlink(missing_ok=True)
+        return
     with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as k:
         if on:
             winreg.SetValueEx(k, APP_NAME, 0, winreg.REG_SZ, startup_command())

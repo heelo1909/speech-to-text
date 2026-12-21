@@ -3,6 +3,7 @@
 import ctypes
 import getpass
 import logging
+import sys
 import time
 
 from PySide6.QtCore import QTimer
@@ -123,21 +124,25 @@ def run(show_window=True, selftest=False):
 
 def _selftest(app, engine, box):
     """Wait for the model, flash the talk box, and check it didn't take focus."""
-    user32 = ctypes.windll.user32
-    user32.GetForegroundWindow.restype = ctypes.c_void_p
+    if sys.platform == "win32":
+        user32 = ctypes.windll.user32
+        user32.GetForegroundWindow.restype = ctypes.c_void_p
+        foreground = user32.GetForegroundWindow
+    else:                                     # no focus check off Windows
+        foreground = lambda: 0  # noqa: E731
 
     def ready(state, _detail):
         if state not in ("ready", "error"):
             return
         engine.stateChanged.disconnect(ready)
         log.info("selftest: engine state %s on %s", state, engine.speech.where or "-")
-        before = user32.GetForegroundWindow()
+        before = foreground()
         box.begin()
         for i in range(40):
             QTimer.singleShot(15 * i, lambda: box.level(0.35 + 0.3 * (time.time() % 1)))
 
         def check():
-            after = user32.GetForegroundWindow()
+            after = foreground()
             box_hwnd = int(box.winId())
             log.info("selftest: talk box visible=%s, took focus=%s, focus unchanged=%s",
                      box.isVisible(), after == box_hwnd, after == before)

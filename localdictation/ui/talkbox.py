@@ -5,7 +5,7 @@ were typing in.
 """
 
 import ctypes
-from ctypes import wintypes
+import sys
 
 from PySide6.QtCore import (QEasingCurve, QParallelAnimationGroup, QPoint, QPointF,
                             QPropertyAnimation, QRectF, Qt, QTimer, QVariantAnimation)
@@ -17,11 +17,13 @@ from . import theme as T
 from .recorder import (Ticker, ink, Trace, paint_paper, paint_pen_head,
                        paint_pen_tip, paint_trace, trace_points)
 
-_user32 = ctypes.WinDLL("user32")
-_user32.GetWindowLongPtrW.restype = ctypes.c_ssize_t
-_user32.GetWindowLongPtrW.argtypes = [wintypes.HWND, ctypes.c_int]
-_user32.SetWindowLongPtrW.restype = ctypes.c_ssize_t
-_user32.SetWindowLongPtrW.argtypes = [wintypes.HWND, ctypes.c_int, ctypes.c_ssize_t]
+if sys.platform == "win32":
+    from ctypes import wintypes
+    _user32 = ctypes.WinDLL("user32")
+    _user32.GetWindowLongPtrW.restype = ctypes.c_ssize_t
+    _user32.GetWindowLongPtrW.argtypes = [wintypes.HWND, ctypes.c_int]
+    _user32.SetWindowLongPtrW.restype = ctypes.c_ssize_t
+    _user32.SetWindowLongPtrW.argtypes = [wintypes.HWND, ctypes.c_int, ctypes.c_ssize_t]
 GWL_EXSTYLE = -20
 WS_EX_TRANSPARENT, WS_EX_TOOLWINDOW, WS_EX_NOACTIVATE = 0x20, 0x80, 0x08000000
 
@@ -38,6 +40,8 @@ class _CompositionData(ctypes.Structure):
 
 def enable_frosted_glass(hwnd):
     """Ask Windows to blur whatever is behind the window (acrylic). Returns success."""
+    if sys.platform != "win32":
+        return False
     try:
         fn = _user32.SetWindowCompositionAttribute
     except AttributeError:
@@ -78,6 +82,9 @@ class TalkBox(QWidget):
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setAttribute(Qt.WA_ShowWithoutActivating)
         self.setAttribute(Qt.WA_TransparentForMouseEvents)
+        # macOS hides tool windows whenever their app isn't active, and while you dictate
+        # this app never is; this keeps the talk box showing over whatever you're using.
+        self.setAttribute(Qt.WA_MacAlwaysShowToolWindow)
         self.setFixedSize(self.W, self.H)
         self.trace = Trace(keep=160)
         self.mode = "hidden"

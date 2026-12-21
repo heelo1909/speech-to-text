@@ -1,0 +1,67 @@
+name: Build Mac app
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release to attach the .dmg to (leave empty to only build)"
+        default: "v1.0.0"
+        required: false
+
+permissions:
+  contents: write
+
+jobs:
+  mac:
+    runs-on: macos-15          # Apple Silicon
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Build the app and .dmg
+        run: bash packaging/build_mac.sh
+
+      - name: Check the built app draws every screen
+        run: |
+          APP="dist/mac/Local Dictation.app/Contents/MacOS/LocalDictation"
+          export LOCALDICTATION_HOME="$RUNNER_TEMP/ld-home"
+          "$APP" --preview "$RUNNER_TEMP/screens"
+          ls "$RUNNER_TEMP/screens"
+          test "$(ls "$RUNNER_TEMP/screens" | wc -l)" -ge 10
+
+      - name: Check the built app transcribes speech on the CPU
+        run: |
+          APP="dist/mac/Local Dictation.app/Contents/MacOS/LocalDictation"
+          export LOCALDICTATION_HOME="$RUNNER_TEMP/ld-home"
+          mkdir -p "$LOCALDICTATION_HOME"
+          for model in tiny.en large-v3-turbo; do
+            printf 'device = "cpu"\ncpu_model = "%s"\n' "$model" > "$LOCALDICTATION_HOME/config.toml"
+            "$APP" --file test.wav
+            grep "file test" "$LOCALDICTATION_HOME/dictate.log" | tail -1
+          done
+          grep -qi "quick test of local dictation" "$LOCALDICTATION_HOME/dictate.log"
+
+      - name: Keep the screenshots and log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mac-check
+          path: |
+            ${{ runner.temp }}/screens
+            ${{ runner.temp }}/ld-home/dictate.log
+
+      - name: Keep the .dmg
+        uses: actions/upload-artifact@v4
+        with:
+          name: mac-dmg
+          path: dist/release/*.dmg
+
+      - name: Attach the .dmg to the release
+        if: inputs.tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ inputs.tag }}" dist/release/*.dmg --clobber

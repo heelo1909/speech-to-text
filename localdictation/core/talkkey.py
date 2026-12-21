@@ -6,6 +6,7 @@ adapter that feeds it real key presses.
 """
 
 import logging
+import sys
 import threading
 import time
 
@@ -143,3 +144,65 @@ class KeyboardHooks:
             keyboard.unhook_all()
         except Exception:  # noqa: BLE001 - shutting down anyway
             pass
+
+
+class MacHooks:
+    """The macOS adapter, using pynput. macOS asks for the Input Monitoring permission the
+    first time (System Settings > Privacy & Security). Keys can't be held back from other
+    apps here, so a Caps Lock hotkey would still toggle caps; Right Option is the default."""
+
+    NAMES = {"right alt": "alt_r", "right ctrl": "ctrl_r", "right cmd": "cmd_r",
+             "right shift": "shift_r", "left ctrl": "ctrl_l", "ctrl": "ctrl",
+             "caps lock": "caps_lock", "insert": "insert", "pause": "pause"}
+
+    def __init__(self, talk_key):
+        self.talk_key = talk_key
+        self.key = ""
+        self._target = None
+        self._escape = False
+        self._listener = None
+
+    def _resolve(self, name):
+        from pynput.keyboard import Key
+        attr = self.NAMES.get(name, name if name.startswith("f") and name[1:].isdigit() else None)
+        target = getattr(Key, attr, None) if attr else None
+        if target is None:
+            raise ValueError(name)
+        return target
+
+    def bind(self, key):
+        from pynput import keyboard
+        self._target = self._resolve(key)
+        self.key = key
+        if self._listener is None:
+            self._listener = keyboard.Listener(on_press=self._on_press, on_release=self._on_release)
+            self._listener.daemon = True
+            self._listener.start()
+
+    def _on_press(self, k):
+        from pynput.keyboard import Key
+        if k == self._target:
+            self.talk_key.down()
+        elif self._escape and k == Key.esc:
+            self.talk_key.escape()
+
+    def _on_release(self, k):
+        if k == self._target:
+            self.talk_key.up()
+
+    def unbind(self):
+        self._target = None
+        self._escape = False
+
+    def watch_escape(self, on):
+        self._escape = on
+
+    def release_all(self):
+        if self._listener is not None:
+            self._listener.stop()
+            self._listener = None
+
+
+def make_hooks(talk_key):
+    """The keyboard adapter for this system."""
+    return MacHooks(talk_key) if sys.platform == "darwin" else KeyboardHooks(talk_key)

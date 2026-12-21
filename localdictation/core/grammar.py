@@ -18,13 +18,16 @@ import threading
 import time
 import urllib.error
 import urllib.request
-from ctypes import wintypes
+import sys
+
+if sys.platform == "win32":
+    from ctypes import wintypes
 
 from ..config import DATA
 
 log = logging.getLogger("dictate")
 
-OLLAMA_EXE = DATA / "ollama" / "ollama.exe"
+OLLAMA_EXE = DATA / "ollama" / ("ollama.exe" if sys.platform == "win32" else "ollama")
 MODELS_DIR = DATA / "llm"
 SERVER_LOG = DATA / "ollama.log"
 HOST = "127.0.0.1:11435"          # not Ollama's usual 11434, so it can't clash with an install
@@ -34,10 +37,12 @@ NUM_CTX = 2048                    # prompt + one dictation fits easily; bigger c
 
 CHAT_APPS = {"discord", "whatsapp", "telegram", "signal", "slack", "teams", "ms-teams",
              "messenger", "robloxplayerbeta", "valorant-win64-shipping", "javaw",
-             "minecraft.windows", "steam", "steamwebhelper"}
-WRITING_APPS = {"winword", "outlook", "olk", "thunderbird", "wordpad", "onenote", "notion"}
+             "minecraft.windows", "steam", "steamwebhelper", "messages", "roblox"}
+WRITING_APPS = {"winword", "outlook", "olk", "thunderbird", "wordpad", "onenote", "notion",
+                "microsoft word", "microsoft outlook", "mail", "pages", "notes"}
 CODE_APPS = {"code", "cursor", "devenv", "pycharm64", "idea64", "windowsterminal",
-             "powershell", "pwsh", "cmd", "sublime_text", "notepad++"}
+             "powershell", "pwsh", "cmd", "sublime_text", "notepad++",
+             "visual studio code", "terminal", "iterm2", "xcode", "pycharm"}
 
 
 # ------------------------------------------------------------------ prompt
@@ -222,9 +227,11 @@ class Cleaner:
             log_file = open(SERVER_LOG, "ab")                     # noqa: SIM115 - lives with the process
             self.proc = subprocess.Popen([str(OLLAMA_EXE), "serve"], env=env, cwd=str(DATA),
                                          stdout=log_file, stderr=log_file,
-                                         creationflags=subprocess.CREATE_NO_WINDOW)
+                                         **({"creationflags": subprocess.CREATE_NO_WINDOW}
+                                            if sys.platform == "win32" else {}))
             try:
-                self._job = _kill_with_us(self.proc.pid)
+                if sys.platform == "win32":       # on a Mac, stop() ends it when the app quits
+                    self._job = _kill_with_us(self.proc.pid)
             except OSError:
                 log.warning("Couldn't tie the model server to this app's lifetime")
             for _ in range(100):

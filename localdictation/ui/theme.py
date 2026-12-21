@@ -4,7 +4,12 @@ Design notes live in DESIGN.md.
 """
 
 import ctypes
-from ctypes import wintypes
+import subprocess
+import sys
+from functools import lru_cache
+
+if sys.platform == "win32":
+    from ctypes import wintypes
 
 from PySide6.QtGui import QColor, QFont, QFontDatabase, QGuiApplication, QPalette
 
@@ -51,7 +56,8 @@ def load_fonts():
     return families
 
 
-FALLBACK_FAMILIES = ["Segoe UI", "Microsoft YaHei UI", "Yu Gothic UI", "Malgun Gothic"]
+FALLBACK_FAMILIES = ["Segoe UI", "Microsoft YaHei UI", "Yu Gothic UI", "Malgun Gothic",
+                     "Helvetica Neue", "PingFang SC", "Hiragino Sans"]
 
 
 def font(px, weight=QFont.Weight.Normal, condensed=False, tabular=False):
@@ -186,10 +192,25 @@ def style_title_bar(widget):
 
 
 def animations_enabled():
-    """False when Windows' 'Animation effects' setting is off (reduced motion)."""
+    """False when the system asks for reduced motion (Windows: 'Animation effects' off;
+    macOS: 'Reduce motion' on)."""
+    if sys.platform == "darwin":
+        return not _mac_reduce_motion()
+    if sys.platform != "win32":
+        return True
     value = wintypes.BOOL(True)
     try:
         ctypes.windll.user32.SystemParametersInfoW(0x1042, 0, ctypes.byref(value), 0)
     except OSError:
         return True
     return bool(value.value)
+
+
+@lru_cache(maxsize=1)
+def _mac_reduce_motion():
+    try:
+        out = subprocess.run(["defaults", "read", "com.apple.universalaccess", "reduceMotion"],
+                             capture_output=True, text=True, timeout=3).stdout.strip()
+        return out == "1"
+    except (OSError, subprocess.SubprocessError):
+        return False

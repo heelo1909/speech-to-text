@@ -8,7 +8,6 @@ import logging
 import queue
 import threading
 import time
-import winsound
 
 from PySide6.QtCore import QObject, Signal
 
@@ -16,7 +15,7 @@ from . import downloads, games, output
 from .audio import SAMPLE_RATE, Microphone
 from .grammar import OLLAMA_EXE, Cleaner, Grammar
 from .speech import CUDA_DIR, MODELS_DIR, Speech, cuda_dirs
-from .talkkey import HANDS_FREE_MAX, KeyboardHooks, TalkKey
+from .talkkey import HANDS_FREE_MAX, TalkKey, make_hooks
 from .words import WordFixer
 
 log = logging.getLogger("dictate")
@@ -46,7 +45,7 @@ class Engine(QObject):
         self.mic = microphone or Microphone(self.levelChanged.emit)
         self.grammar = Grammar(self.grammarStatus.emit, make_cleaner)
         self.key = TalkKey(self._start_recording, self._finish_recording, self._cancel_recording)
-        self.hooks = KeyboardHooks(self.key)
+        self.hooks = make_hooks(self.key)
         self.paste, self.focused_app, self.find_game = paste, focused_app, find_game
         self.state = "loading"
         self.game = ""
@@ -308,4 +307,4 @@ class Engine(QObject):
 
     def _beep(self, freq, ms=70):
         if self.cfg["beeps"]:
-            threading.Thread(target=winsound.Beep, args=(freq, ms), daemon=True).start()
+            output.beep(freq, ms)

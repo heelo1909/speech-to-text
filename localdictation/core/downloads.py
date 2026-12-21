@@ -10,6 +10,8 @@ import ctypes
 import json
 import logging
 import shutil
+import sys
+import tarfile
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -23,14 +25,18 @@ CUDA_DLLS = {"cublas64_12.dll", "cublasLt64_12.dll", "cudnn64_9.dll", "cudnn_ops
              "cudnn_cnn64_9.dll", "cudnn_graph64_9.dll"}
 CUDA_WHEELS = [("nvidia-cublas-cu12", "12.9.2.10"), ("nvidia-cudnn-cu12", "9.29.0.40")]
 OLLAMA_VERSION = "v0.40.25"
+IS_MAC = sys.platform == "darwin"
 OLLAMA_URL = (f"https://github.com/ollama/ollama/releases/download/{OLLAMA_VERSION}/"
-              "ollama-windows-amd64.zip")
+              + ("ollama-darwin.tgz" if IS_MAC else "ollama-windows-amd64.zip"))
+OLLAMA_BINARY = "ollama" if IS_MAC else "ollama.exe"
 USER_AGENT = "LocalDictation"
 WORK = DATA / "downloads"
 
 
 def nvidia_gpu_present():
-    """True if an NVIDIA driver is installed (its CUDA driver DLL loads)."""
+    """True if an NVIDIA driver is installed (its CUDA driver DLL loads). Never on a Mac."""
+    if sys.platform != "win32":
+        return False
     try:
         ctypes.WinDLL("nvcuda.dll")
         return True
@@ -107,7 +113,7 @@ def fetch_gpu_support(target, say=lambda words: None):
 def fetch_grammar_runtime(target, say=lambda words: None):
     """Download and unpack Ollama (which runs the grammar model) into target."""
     target = Path(target)
-    archive = WORK / "ollama-windows-amd64.zip"
+    archive = WORK / OLLAMA_URL.rsplit("/", 1)[-1]
 
     def report(done, total):
         if total:
@@ -117,11 +123,20 @@ def fetch_grammar_runtime(target, say=lambda words: None):
     say("Unpacking the grammar model's runtime")
     staging = target.with_name(target.name + ".new")
     shutil.rmtree(staging, ignore_errors=True)
-    with zipfile.ZipFile(archive) as z:
-        z.extractall(staging)
+    if archive.suffix == ".tgz":
+        with tarfile.open(archive) as t:
+            t.extractall(staging, filter="data")
+    else:
+        with zipfile.ZipFile(archive) as z:
+            z.extractall(staging)
     archive.unlink(missing_ok=True)
-    if not (staging / "ollama.exe").exists():
-        raise OSError("The grammar runtime download didn't contain ollama.exe")
+    found = next(staging.rglob(OLLAMA_BINARY), None)
+    if found is None:
+        raise OSError(f"The grammar runtime download didn't contain {OLLAMA_BINARY}")
+    if found.parent != staging:                      # some archives nest it in a folder
+        for item in found.parent.iterdir():
+            item.replace(staging / item.name)
+    (staging / OLLAMA_BINARY).chmod(0o755)
     shutil.rmtree(target, ignore_errors=True)
     staging.replace(target)
     log.info("Grammar runtime downloaded into %s", target)
