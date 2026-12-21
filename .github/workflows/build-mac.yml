@@ -59,7 +59,7 @@ jobs:
         run: |
           export LOCALDICTATION_HOME="$RUNNER_TEMP/ld-home"
           export LD_CAPTURE="$RUNNER_TEMP/screens"
-          "$APP/Contents/MacOS/LocalDictation" &
+          "$APP_BIN" &
           PID=$!
           for i in $(seq 1 120); do
             if [ "$(ls "$LD_CAPTURE" 2>/dev/null | wc -l)" -ge 9 ]; then break; fi

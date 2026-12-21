@@ -21,7 +21,13 @@ npm run build:ui
 LD_VARIANT=mac npx electron-builder --mac --arm64 --config electron-builder.config.cjs --publish never
 cd ..
 
-APP="$(find desktop/dist/mac -maxdepth 2 -name 'Local Dictation.app' | head -1)"
+echo "Built:"; find desktop/dist/mac -maxdepth 3 -name "*.app" -type d
+APP="$(find desktop/dist/mac -maxdepth 3 -name "*.app" -type d | head -1)"
+if [ -z "$APP" ]; then echo "No .app was built"; exit 1; fi
+APP="$(cd "$(dirname "$APP")" && pwd)/$(basename "$APP")"      # absolute, for later steps
+APP_BIN="$APP/Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$APP/Contents/Info.plist")"
+echo "APP=$APP"; echo "APP_BIN=$APP_BIN"
+ls "$APP/Contents/Resources/engine" | head
 # Not signed by an Apple developer account, so sign it ad hoc (Apple Silicon needs a
 # signature to run at all); Gatekeeper still asks the first time.
 codesign --force --deep --sign - "$APP"
@@ -33,5 +39,5 @@ ln -s /Applications "$STAGE/Applications"
 DMG="dist/release/LocalDictation-$VERSION-mac-apple-silicon.dmg"
 rm -f "$DMG"
 hdiutil create -volname "Local Dictation" -srcfolder "$STAGE" -ov -format UDZO "$DMG"
-echo "APP=$APP" >> "${GITHUB_ENV:-/dev/null}"
+{ echo "APP=$APP"; echo "APP_BIN=$APP_BIN"; } >> "${GITHUB_ENV:-/dev/null}"
 ls -lh dist/release
