@@ -33,17 +33,26 @@ jobs:
           ls "$RUNNER_TEMP/screens"
           test "$(ls "$RUNNER_TEMP/screens" | wc -l)" -ge 10
 
-      - name: Check the built app transcribes speech on the CPU
+      - name: Check the built app transcribes speech on the CPU (fallback)
         run: |
           APP="dist/mac/Local Dictation.app/Contents/MacOS/LocalDictation"
           export LOCALDICTATION_HOME="$RUNNER_TEMP/ld-home"
           mkdir -p "$LOCALDICTATION_HOME"
-          for model in tiny.en large-v3-turbo; do
-            printf 'device = "cpu"\ncpu_model = "%s"\n' "$model" > "$LOCALDICTATION_HOME/config.toml"
-            "$APP" --file test.wav
-            grep "file test" "$LOCALDICTATION_HOME/dictate.log" | tail -1
-          done
+          printf 'device = "cpu"\ncpu_model = "small.en"\n' > "$LOCALDICTATION_HOME/config.toml"
+          "$APP" --file test.wav
+          grep "file test" "$LOCALDICTATION_HOME/dictate.log" | tail -1
           grep -qi "quick test of local dictation" "$LOCALDICTATION_HOME/dictate.log"
+
+      # GitHub's Mac runners are virtual machines and may not expose the Metal GPU, so this
+      # step records what happens without failing the build; real Macs always have Metal.
+      - name: Try the Apple GPU (MLX)
+        continue-on-error: true
+        run: |
+          APP="dist/mac/Local Dictation.app/Contents/MacOS/LocalDictation"
+          export LOCALDICTATION_HOME="$RUNNER_TEMP/ld-home"
+          printf 'device = "mlx"\ngpu_model = "large-v3-turbo"\n' > "$LOCALDICTATION_HOME/config.toml"
+          "$APP" --file test.wav || echo "Apple GPU run failed (see dictate.log)"
+          grep -i "apple gpu\|file test\|error\|failed" "$LOCALDICTATION_HOME/dictate.log" | tail -5
 
       - name: Keep the screenshots and log
         if: always()

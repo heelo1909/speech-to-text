@@ -6,6 +6,7 @@ Each part lives in its own module; this one only decides what happens when.
 
 import logging
 import queue
+import sys
 import threading
 import time
 
@@ -91,8 +92,11 @@ class Engine(QObject):
                 downloads.fetch_gpu_support(CUDA_DIR, say=lambda w: self._set_state("loading", w))
             except Exception:  # noqa: BLE001 - no internet, disk full...: carry on, on the CPU
                 log.exception("Couldn't download GPU support; using the CPU")
-        name = self.cfg["gpu_model"] if cuda_dirs() else self.cfg["cpu_model"]
-        if not any(MODELS_DIR.glob(f"models--*--faster-whisper-{name}")):
+        gpu = cuda_dirs() or sys.platform == "darwin"         # Macs use the Apple GPU
+        name = self.cfg["gpu_model"] if gpu else self.cfg["cpu_model"]
+        have = [f"models--*--faster-whisper-{name}", f"models--*--whisper-{name}",
+                f"models--*--whisper-{name}-mlx"]
+        if not any(any(MODELS_DIR.glob(pattern)) for pattern in have):
             size = {"large-v3-turbo": "1.6 GB", "large-v3": "3 GB", "small.en": "0.5 GB"}.get(name, "")
             self._set_state("loading", f"Downloading the speech model{f' ({size})' if size else ''}. "
                                        "This happens once.")

@@ -38,8 +38,8 @@ DEFAULTS = {
     "microphone": "",
     "device": "auto",
     "gpu_model": "large-v3-turbo",
-    # Macs run Whisper on the CPU; an M-series chip handles the full turbo model well.
-    "cpu_model": "large-v3-turbo" if IS_MAC else "small.en",
+    # Only used when there's no usable GPU (Macs use the Apple GPU through MLX).
+    "cpu_model": "small.en",
     "language": "en",
     "show_talk_box": True,
     "live_preview": True,
