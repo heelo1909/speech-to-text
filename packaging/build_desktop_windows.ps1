@@ -51,6 +51,8 @@ Copy-Item "desktop\dist\small\latest.yml" $release -Force
 Copy-Item "desktop\dist\small\LocalDictation-$version-windows-setup.exe.blockmap" $release -Force
 $zip = Join-Path $release "LocalDictation-$version-windows-full-gpu.zip"
 Remove-Item $zip -ErrorAction SilentlyContinue
-Rename-Item "desktop\dist\full\win-unpacked" "Local Dictation" -ErrorAction SilentlyContinue
+# A folder left by an earlier build would make the rename fail and the old app get zipped.
+if (Test-Path "desktop\dist\full\Local Dictation") { Remove-Item "desktop\dist\full\Local Dictation" -Recurse -Force }
+Rename-Item "desktop\dist\full\win-unpacked" "Local Dictation" -ErrorAction Stop
 & tar.exe -a -c -f $zip -C "desktop\dist\full" "Local Dictation"
 Get-ChildItem $release -Filter "*$version*" | Select-Object Name, @{n="MB"; e={[math]::Round($_.Length / 1MB)}}
