@@ -49,6 +49,30 @@ jobs:
             echo "A helper process failed to start"; exit 1
           fi
 
+      # The real start-up, as when you open the app: load the model, start listening for the
+      # hotkey, show the talk box, then quit. 1.4.0 quit by itself right here on Macs.
+      - name: Check the whole app starts, loads and listens
+        run: |
+          export LOCALDICTATION_HOME="$RUNNER_TEMP/ld-home"
+          "$APP_BIN" --selftest > "$RUNNER_TEMP/selftest.txt" 2>&1 &
+          PID=$!
+          for i in $(seq 1 180); do
+            if ! kill -0 $PID 2>/dev/null; then break; fi
+            sleep 1
+          done
+          if kill -0 $PID 2>/dev/null; then kill $PID; echo "Still running after 3 minutes"; fi
+          wait $PID; CODE=$?
+          tail -20 "$RUNNER_TEMP/selftest.txt"
+          echo "exit code: $CODE"
+          if [ $CODE -ne 0 ] || ! grep -q "selftest: engine state ready" "$LOCALDICTATION_HOME/dictate.log"; then
+            echo "--- crash reports:"
+            ls -t ~/Library/Logs/DiagnosticReports 2>/dev/null | head -5
+            f=$(ls -t ~/Library/Logs/DiagnosticReports/*LocalDictation* 2>/dev/null | head -1)
+            [ -n "$f" ] && head -80 "$f"
+            exit 1
+          fi
+          grep "selftest:" "$LOCALDICTATION_HOME/dictate.log"
+
       - name: Check the app draws every screen
         run: |
           export LOCALDICTATION_HOME="$RUNNER_TEMP/ld-home"

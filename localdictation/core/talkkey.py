@@ -179,6 +179,8 @@ class MacHooks:
         self._escape = False
         self._listener = None
         self._shift = set()
+        pin_keyboard_layout()
+
 
     def _resolve(self, name):
         from pynput.keyboard import Key
@@ -222,6 +224,36 @@ class MacHooks:
         if self._listener is not None:
             self._listener.stop()
             self._listener = None
+
+
+def pin_keyboard_layout():
+    """Read the Mac keyboard layout once, here on the main thread, and have pynput reuse it.
+
+    pynput's listener (and its typing Controller) ask macOS for the current keyboard layout
+    from their own background threads. Since macOS 14 that call is only allowed on the main
+    thread, and macOS stops the whole app when it's made anywhere else: the app quit right as
+    the speech model finished loading, when the hotkey started listening. Call this on the
+    main thread before any listener starts."""
+    if sys.platform != "darwin":
+        return
+    try:
+        import contextlib
+        from pynput._util import darwin as util
+        from pynput.keyboard import _darwin as keyboard_darwin
+        if getattr(util, "_ld_pinned", False):
+            return
+        with util.keycode_context() as context:
+            pinned = context
+
+        @contextlib.contextmanager
+        def pinned_context():
+            yield pinned
+
+        util.keycode_context = pinned_context
+        keyboard_darwin.keycode_context = pinned_context
+        util._ld_pinned = True
+    except Exception:  # noqa: BLE001 - an older or newer pynput: carry on as it is
+        log.exception("Couldn't pin the keyboard layout for pynput")
 
 
 def make_hooks(talk_key):
