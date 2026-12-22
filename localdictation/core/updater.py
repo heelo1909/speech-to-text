@@ -24,6 +24,7 @@ from PySide6.QtCore import QObject, Signal
 
 from .. import __version__
 from ..config import DATA
+from .downloads import ssl_context
 
 log = logging.getLogger("dictate")
 
@@ -69,7 +70,7 @@ def parse_latest_yml(text):
 
 def _get(url, timeout=30):
     req = urllib.request.Request(url, headers=HEADERS)
-    return urllib.request.urlopen(req, timeout=timeout)
+    return urllib.request.urlopen(req, timeout=timeout, context=ssl_context())
 
 
 class Updater(QObject):

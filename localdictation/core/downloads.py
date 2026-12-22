@@ -12,6 +12,7 @@ import logging
 import shutil
 import sys
 import tarfile
+import ssl
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -44,6 +45,17 @@ def nvidia_gpu_present():
         return False
 
 
+def ssl_context():
+    """HTTPS checks using certifi's certificate list. Python on a Mac doesn't use the
+    system's certificates, so without this every download and update check there failed
+    with CERTIFICATE_VERIFY_FAILED."""
+    try:
+        import certifi
+        return ssl.create_default_context(cafile=certifi.where())
+    except (ImportError, OSError):
+        return ssl.create_default_context()
+
+
 def download(url, dest, progress=lambda done, total: None):
     """Stream url to dest, via a .part file so an interrupted download is never mistaken
     for a finished one. progress(bytes_done, bytes_total) is called as it goes."""
@@ -51,7 +63,7 @@ def download(url, dest, progress=lambda done, total: None):
     dest.parent.mkdir(parents=True, exist_ok=True)
     part = dest.with_name(dest.name + ".part")
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-    with urllib.request.urlopen(req, timeout=60) as resp, open(part, "wb") as out:
+    with urllib.request.urlopen(req, timeout=60, context=ssl_context()) as resp, open(part, "wb") as out:
         total = int(resp.headers.get("Content-Length") or 0)
         done = 0
         while True:
@@ -72,7 +84,7 @@ def _wheel_url(package, version):
     """URL of the Windows 64-bit wheel for package==version, from PyPI's JSON API."""
     req = urllib.request.Request(f"https://pypi.org/pypi/{package}/{version}/json",
                                  headers={"User-Agent": USER_AGENT})
-    with urllib.request.urlopen(req, timeout=30) as resp:
+    with urllib.request.urlopen(req, timeout=30, context=ssl_context()) as resp:
         files = json.load(resp)["urls"]
     for f in files:
         if f["filename"].endswith("win_amd64.whl"):
