@@ -7,6 +7,11 @@ on:
         description: "Attach the .dmg to the release below (off = build and check only)"
         type: boolean
         default: false
+      runner:
+        description: "Which GitHub Mac to build on (all Apple Silicon)"
+        type: choice
+        options: [macos-15, macos-14, macos-26]
+        default: macos-15
       tag:
         description: "Release to attach the .dmg to"
         default: "v1.4.0"
@@ -17,7 +22,7 @@ permissions:
 
 jobs:
   mac:
-    runs-on: macos-15          # Apple Silicon
+    runs-on: ${{ inputs.runner || 'macos-15' }}          # Apple Silicon
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
